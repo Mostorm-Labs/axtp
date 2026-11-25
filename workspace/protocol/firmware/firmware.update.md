@@ -10,29 +10,29 @@ lastReviewed: 2026-06-15
 
 # AXTP firmware.update 协议草案
 
-版本：v0.5
+版本：v0.8
 
 归属域：`firmware`
 
 Capability ID：`firmware.update`
 
-数据面：Standard Framed `STREAM`，默认 Stream Profile 为 `firmware.update`。
+数据面：P0 使用 Standard Framed `STREAM`，默认 Stream Profile 为 `firmware.update`。P1 云端升级草案使用 HTTPS 下载，AXTP 承载控制和状态。
 
 本文是 Stage 20 `draft-business-protocol` 草案，基于 `workspace/flows/device-firmware-update.md`。本文不是 machine truth，也不是 runtime implementation contract；稳定事实必须在人工评审后进入 contract/registry/YAML，再由 Generator 生成 `contract/protocol/axtp.protocol.yaml` 和 `contract/generated/**`。
 
-本版按评审意见收敛字段：P0 只保留“能力查询、创建会话、STREAM 上传、finish 移交、状态/进度观察”必须字段。断点续传、批次提交、Host 外部 verify/install、URL/file 暂存、A/B confirm、rollback、签名和 sha256 均作为 P1/P2 预留，不在 P0 字段表中展开。
+P0 保留能力查询、创建会话、STREAM 上传、finish 移交和状态/进度观察。云端 HTTPS 下载和升级实时上报是本次新增的 P1 评审草案，见 [云端 URL 升级](#13-云端-url-升级-p1-草案)。
 
 ## 0. 速读结论
 
 | 项目 | 内容 |
 |---|---|
-| 协议目的 | 让 PC Host 上传单 `.bin` 或多 `.bin` 固件文件；Host 上传完调用 `firmware.finishUpdate`，设备自主 md5 校验、安装和自动重启。 |
+| 协议目的 | P0 支持 PC Host 上传固件文件。P1 草案支持云端下发 HTTPS 地址，设备自主下载、校验、安装和实时上报进度。 |
 | 当前状态 | generated；已写入 `../../../../contract/registry/domains/firmware/domain.yaml`，并已刷新到 `contract/protocol/axtp.protocol.yaml` 与 `contract/generated/**`。 |
 | Stage 50 生成 | P0 最小字段集已写入 registry source 并生成；P1/P2 reserved 与 legacy open questions 未采纳。 |
 | P0 主流程 | `getUpdateCapabilities` -> `beginUpdate` -> STREAM bytes -> `finishUpdate` -> state/progress events -> reconnect -> `firmware.getInfo`。 |
 | P0 方法 | `firmware.getUpdateCapabilities`, `firmware.beginUpdate`, `firmware.finishUpdate`, `firmware.getUpdateState`。 |
 | P0 事件 | `firmware.updateProgressReported`, `firmware.updateStateChanged`。 |
-| STREAM 使用 | 固件字节只走 STREAM；`fileId` 与 `streamId` 的绑定来自 `beginUpdate` 响应。 |
+| P0 STREAM 使用 | `fileId` 与 `streamId` 的绑定来自 `beginUpdate` 响应。 |
 | 校验和安全基线 | `[REVIEW-OK]` P0 使用 md5 完整性校验；生产包不强制签名。 |
 | 多文件顺序 | `[REVIEW-OK]` 安装顺序由设备策略决定；Host 只按设备策略准备和上传文件。 |
 | 重启策略 | `[REVIEW-OK]` 设备自动重启；Host 不调用 `system.reboot`。 |
@@ -69,7 +69,7 @@ P0 不让 Host 统一编排设备内部流程。不同设备可以在 `finishUpd
 |---|---|---|
 | STREAM ACK、window、resume、missing ranges | `stream` / future profile | 不进入 P0 字段。 |
 | 通用文件暂存 | `file.transfer` | P1。 |
-| URL 远程升级 | `firmware.update` extension | P1。 |
+| URL 远程升级 | `firmware.update` extension | P1 草案，第 13 节。 |
 | Host 外部提交、校验、安装 | `firmware.update` advanced mode | P1 advanced；P0 用 `finishUpdate`。 |
 | A/B confirm、rollback | `firmware.update` extension | P1。 |
 | sha256、签名 | security extension | P1/P2；P0 只 md5。 |
@@ -777,7 +777,7 @@ Response:
 | AXDP HID | `AlphaUpgradeInfo`, `BetaStartUpgrade`, `BetaUpgradeInfo`, `BetaUpgradeInfoEx` | `firmware.beginUpdate` | open review：旧包格式、block 信息、md5 字段需设备侧确认。 |
 | AXDP HID | `AlphaUpgradeData`, `BetaUpgradeData`, `BetaUpgradeDataEx` | STREAM `firmware.update` | open review：旧 slice index 可映射到 `seqId` 或 byte cursor；最终由 stream profile/adaptor 确认。 |
 | AXDP HID | `BetaStopUpgrade` | `firmware.finishUpdate` | open review：旧名是否表示正常结束发送需确认；如果表示停止/取消则应转 P1 cancel。 |
-| Rooms / Signage / VM33 | `RemoteUpgrade`, `CloudUpgrade` | `firmware.beginUpdate(source.type=url)` P1 | open review：URL 模式不进入 P0。 |
+| Rooms / Signage / VM33 | `RemoteUpgrade`, `CloudUpgrade` | `firmware.beginUrlUpdate` P1 | `[REVIEW-ASK]` 旧命令的版本来源、状态值和回执映射待核对。 |
 | Rooms / Signage / VM33 | `UpgradeProgress`, `CloudProgress` | `firmware.getUpdateState` or progress/state events | `[REVIEW-DRAFT]` 主动查询和事件订阅均可表达。 |
 | VM33 | `Upgrade.Version` | `firmware.getInfo` in `firmware.info` | open review：与 `device.info` 边界需确认。 |
 
@@ -812,8 +812,162 @@ Response:
 | `devicePolicyVersion` 是否为 P0 必填？ | 影响 Host 多文件解析和设备策略一致性。 | 先保留可选；产品包规则明确后再决定是否必填。 | `[REVIEW-ASK]` |
 | Manifest 来源是包内文件、Host 生成，还是设备解析 vendor package？ | 影响 Host 工具链和 begin 参数。 | P0 允许 Host 生成最小 manifest。 | `[REVIEW-ASK]` |
 | `firmware.info` 与 `device.info` 如何划分版本字段？ | 影响升级前/重连后的版本读取。 | 固件组件版本归 `firmware.info`；设备型号/硬件身份归 `device.info`。 | `[REVIEW-ASK]` |
-| P1 是否需要 cancel、resume、URL、file 暂存、A/B confirm、rollback？ | 影响后续里程碑。 | P0 先不展开字段；按产品排期逐项补草案。 | `[REVIEW-ASK]` |
+| 是否开放远程取消、续传或回滚控制？ | 影响任务持久化和设备安装流程。 | URL 首期由设备管理下载和安装，远程控制单独评审。 | `[REVIEW-ASK]` |
 | AXDP/Rooms/Signage/VM33 哪些字段可写入稳定 legacyRefs？ | 影响 migration/adaptor 准确性。 | 仅把已确认字段写入 registry；不确定项保留 adapter-only。 | `[REVIEW-ASK]` |
+
+## 13. 云端 URL 升级（P1 草案）
+
+2026-11-23 修订。云端在 `AXTP-WS-CLOUD-REVERSE` 会话进入 `APP_READY` 后发起升级。设备通过 HTTPS 拉取单个自包含升级包。包如需描述多个内部文件，由包格式提供清单。P1 候选复用 `firmware.update` 能力、状态查询和两条进度事件。现有 P0 能力响应含必填的 STREAM 参数，`beginUpdate` 响应含文件与 STREAM 绑定，因此 URL 模式使用独立的候选查询和发起方法。采用此方案时，Registry 变更目标为 `contract/registry/domains/firmware/domain.yaml`，方法及字段 ID 在采纳时分配。当前 Registry 仍是 P0。
+
+URL 升级的常规方式为 `md5`。设备从管理会话取得预期 MD5，通过 HTTPS 下载后核对整包摘要。此方式的固件下载连接跳过服务端证书链和主机名校验。已有 `signed` 方式可继续通过同一组方法接入。报文遵循 [AXTP 草案约定](../draft-conventions.md)。
+
+### 13.1 `firmware.getUrlUpdateCapabilities`
+
+云端查询当前设备与会话是否可接受 HTTPS 下载升级。`params` 为 `{}`。
+
+| `result` 字段 | 类型 | 必填 | 规则 |
+|---|---|---|---|
+| `supported` | boolean | 是 | 当前会话至少有一种可用的 URL 升级校验方式。 |
+| `verificationModes` | array of string | 否 | 当前会话可用的方式，枚举为 `md5`、`signed`，元素唯一。支持 `md5` 时必须显式列出。若 `supported=true` 且省略该字段，按旧设备仅支持 `signed` 处理。若 `supported=false`，省略该字段或返回空数组。 |
+
+云端收到 `supported=true` 且 `verificationModes` 含 `md5` 时，可选择常规 MD5 下载升级。缺少该能力时，平台保留会话及其余功能。未识别的校验方式可忽略。
+
+#### d block 示例
+
+request（`op=7`）
+
+```json
+{ "id": 200, "method": "firmware.getUrlUpdateCapabilities", "params": {} }
+```
+
+success（`op=8`）
+
+```json
+{
+  "id": 200,
+  "status": { "ok": true, "code": 0 },
+  "result": { "supported": true, "verificationModes": ["md5"] }
+}
+```
+
+### 13.2 `firmware.beginUrlUpdate`
+
+云端发起异步任务。两种方式均要求已校验服务端身份的 WSS 管理会话。设备须检查当前会话的升级权限，校验参数，将任务与初始状态持久化后再回复成功。携带 `md5` 选择 `md5` 方式，省略该字段选择 `signed`。空值或格式不合法的 `md5` 按参数错误处理。
+
+| `params` 字段 | 类型 | 必填 | 规则 |
+|---|---|---|---|
+| `operationId` | string | 是 | 云端生成的任务幂等键，1 至 128 字节。首次提交前由云端持久化。 |
+| `url` | string | 是 | 升级包的绝对 HTTPS 下载地址，最多 2048 字节。可包含短时授权查询参数。 |
+| `targetVersion` | string | 是 | 目标固件版本，1 至 64 字节，按产品版本规范解释。`signed` 模式下须与签名元数据绑定的版本一致。 |
+| `md5` | string | `md5` 方式必填 | 云端对将要提供下载的完整固件文件计算的摘要，严格为 32 位小写十六进制字符，匹配 `^[0-9a-f]{32}$`。 |
+
+成功 `result` 必须包含 `updateSessionId`（设备分配，1 至 128 字节）和 `state`（当前任务状态）。新任务的初始状态为 `downloading`。该响应表示任务已受理。设备拉取完毕后自动验证与安装。
+
+#### d block 示例
+
+request（`op=7`）
+
+```json
+{
+  "id": 201,
+  "method": "firmware.beginUrlUpdate",
+  "params": {
+    "operationId": "ota-20261123-001",
+    "url": "https://updates.example.com/fw/NR20-2.4.1.bin",
+    "targetVersion": "2.4.1",
+    "md5": "e4d909c290d0fb1ca068ffaddf22cbd0"
+  }
+}
+```
+
+success（`op=8`）
+
+```json
+{
+  "id": 201,
+  "status": { "ok": true, "code": 0 },
+  "result": { "updateSessionId": "upd_20261123_001", "state": "downloading" }
+}
+```
+
+- 幂等范围为同一设备、同一校验方式和同一已认证云端主体。相同 `operationId`、相同 URL、目标版本和校验参数须返回原 `updateSessionId` 和当前状态，设备只执行一次。同一归属下重复键更改 URL、版本或 MD5 返回 `ALREADY_EXISTS`。设备先检查幂等记录，再对其他新任务检查 `BUSY`。终态查询和事件也须按任务归属隔离。
+- P0 上传和 P1 下载共用设备的升级互斥。设备将任务归属、目标版本、状态和终态结果存到可跨重启读取的存储中。幂等校验可保存原请求的摘要。活跃任务必须保留，终态及幂等记录建议至少保留 24 小时，期满后查询可返回 `NOT_FOUND`。
+- 两种方式的下载地址均要求 HTTPS，并遵循设备配置的下载 Origin 规则，重定向也须满足这些条件。下载地址可直接访问，也可携带时效授权参数。授权参数须从日志、事件和查询响应中脱敏。
+- `md5` 方式仅在此次固件下载中跳过 HTTPS 服务端证书链和主机名校验。管理端仍使用通过身份校验的 WSS，由该会话提供 `url` 和预期 `md5`。下载完毕后，设备在 `verifying` 对实际将要安装的完整文件计算 MD5。比对一致且包格式、硬件兼容性、版本和防回退检查通过后才可安装。比对失败进入 `failed` 并报告 `FW_HASH_MISMATCH`，不调用安装器。该方式无需独立签名清单或固件签名公钥，MD5 仅校验文件一致性。
+- `signed` 方式校验 HTTPS 下载端证书和主机名，并按既有方式验签。签名校验失败结束任务，设备不得自动切换校验方式。
+- 地址过期或下载失败后当前任务进入 `failed`。平台确认终态后可用新 URL 和新 `operationId` 发起新任务。若只是 AXTP 请求超时或响应丢失，平台使用原参数和原 `operationId` 重试。
+
+### 13.3 任务状态和实时上报
+
+正常路径为 `downloading → verifying → installing → confirmed`。任一非终态可进入 `failed`，终态确定后不得回退。断开 WebSocket 时，设备继续执行已受理的任务。若安装后需要重启，设备先保存 `confirmed` 并尝试通过在线会话发送终态事件，再发起重启。设备不用等待平台确认回执。
+
+| 状态 | 设备侧含义 |
+|---|---|
+| `downloading` | 已接受任务，等待或正在通过 HTTPS 下载。 |
+| `verifying` | 文件下载完成，设备按任务选择验签或核对 MD5，并检查固件兼容性。 |
+| `installing` | 检查通过，设备正在安装。 |
+| `confirmed` | 设备已完成目标版本的安装并持久化安装结果。在 URL 模式中，该状态表示安装成功，可在重启前上报。 |
+| `failed` | 任务失败。状态查询和状态事件须携带 `error`。 |
+
+云端在 `Identify.d.eventMasks` 中订阅固件域的进度和状态事件。按当前 Registry，域 ID 是 `0x04`，两个事件的 bitOffset 是 0 和 1，该域掩码条目为 `040103`。设备仅向已授权、已订阅且在当前会话成功查询 URL 升级能力或调用 `beginUrlUpdate` 的云端发送 URL 任务事件。同一连接上的受理响应应先于该任务的首个事件发出。
+
+- **阶段变化**使用 `firmware.updateStateChanged`。设备保存状态后立即上报。平台收到 `confirmed` 即可将任务标为成功，随后的设备重启无需触发任务查询。
+- **下载进度**使用 `firmware.updateProgressReported`。仅在 `downloading` 阶段且可计算百分比时发送。正常连接下，出现新进度后 1 秒内推送最新值，同一任务最多每秒 1 条。离开 `downloading` 时丢弃待发送的下载进度。校验、安装和终态通过状态事件上报。
+- URL 模式的进度事件与 `FirmwareUpdateState` 查询结果可在 `downloading` 阶段带候选字段 `phaseProgress:uint8`（`0..100`），按实际下载字节数和已知总长度计算，数值单调递增。总长度未知时平台只显示下载阶段。`phaseProgress=100` 表示下载完成。URL 模式省略整体 `progress`，其他阶段也省略 `phaseProgress`。
+- 平台用 `updateSessionId` 关联事件和任务，按状态顺序和下载进度合并更新，终态优先。若重连时平台仍未收到终态，可用现有 `firmware.getUpdateState({updateSessionId})` 查询设备保留的结果。若丢失初次受理响应，使用原参数和 `operationId` 重发，找回设备的任务 ID。
+
+#### 进度事件 d block 示例（`op=6`）
+
+```json
+{
+  "event": "firmware.updateProgressReported",
+  "data": {
+    "updateSessionId": "upd_20261123_001",
+    "state": "downloading",
+    "phaseProgress": 42
+  }
+}
+```
+
+#### 安装成功事件 d block 示例（`op=6`）
+
+```json
+{
+  "event": "firmware.updateStateChanged",
+  "data": {
+    "updateSessionId": "upd_20261123_001",
+    "state": "confirmed"
+  }
+}
+```
+
+### 13.4 错误和验收
+
+| 时机 | 结果 |
+|---|---|
+| 请求未通过权限、URL 格式或参数校验 | 同步拒绝，分别使用 `PERMISSION_DENIED` 或 `INVALID_ARGUMENT`。 |
+| 携带有效 `md5`，当前设备或会话不支持 `md5` 方式 | 同步返回 `NOT_SUPPORTED`，保留原会话。 |
+| 已有其他活跃升级任务或重复键参数冲突 | 同步返回 `BUSY` 或 `ALREADY_EXISTS`。 |
+| 已受理后下载超时、URL 过期或源不可达 | 进入 `failed`，复用 `TIMEOUT` 或 `UNAVAILABLE`。 |
+| 签名、版本或硬件检查失败 | 进入 `failed`，复用 `FW_VERIFY_FAILED`、`FW_VERSION_UNSUPPORTED` 或 `FW_VERSION_TOO_OLD`，停止安装。 |
+| MD5 与下载文件不匹配 | 进入 `failed`，`error.error=FW_HASH_MISMATCH`，设备不调用安装器。 |
+| 安装失败 | 进入 `failed`，复用 `FW_APPLY_FAILED`。 |
+
+异步错误按现有生成 schema 放在任务状态或事件的 `error.error` 字段，值为错误名。同步错误按 AXTP RPC `status.code` 使用 Registry 数值。候选验收场景如下。
+
+| 场景 | 验收条件 |
+|---|---|
+| Cloud Reverse 成功升级 | 设备经 HTTPS 下载、验签并安装。安装成功后保存并在重启前上报 `confirmed`，平台收到后结束任务。 |
+| MD5 下载成功 | 设备声明 `md5`，云端通过已校验身份的管理会话下发 URL、版本、MD5 和幂等键。即使下载端证书链无法建立信任，符合 Origin 的 HTTPS 下载仍可进行。设备校验整包后安装，下载阶段报告百分比，重启前上报 `confirmed`。 |
+| MD5 校验失败或不可用 | 摘要格式错误立即拒绝，缺少能力立即拒绝，下载文件与摘要不符时进入 `failed`。三种情况都不调用安装器。 |
+| 证书校验的适用范围 | 通过未验证身份的管理连接提交任务须拒绝。`signed` 方式的下载证书校验失败时终止任务。 |
+| 旧设备和签名兼容 | 旧能力响应只有 `supported=true` 时，平台只选择签名方式。签名失败时任务结束。 |
+| 实时进度与节流 | 仅 `downloading` 上报百分比。稳定连接下，新进度产生后 1 秒内发送最新值，每秒最多一条。校验、安装和终态只检查状态事件。 |
+| 受理响应或终态事件丢失 | 重发相同请求只创建一条任务，获取相同 `updateSessionId`。漏收终态时可通过查询恢复结果，晚到事件不覆盖新阶段或终态。 |
+| 无权限、签名无效和错误包 | 无权限的请求直接失败。错误包进入失败终态，设备不写入固件。 |
+| P0 兼容性 | 旧设备按原 manifest、STREAM 和 finish 流程工作。URL 模式不可用时原会话与业务可继续。 |
+
+`[REVIEW-DRAFT]` 本次将 MD5 下载定义为常规方式，下载连接的证书校验策略随校验方式确定。采纳前需核对板端能否按任务隔离下载和管理连接的 TLS 配置，以及安装器能否在重启前返回结果。上述候选方法、字段、事件扩展和验收场景均待正式采纳。
 
 ## 附录 A. 协议审核标记
 

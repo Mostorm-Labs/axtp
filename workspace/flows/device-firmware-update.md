@@ -305,6 +305,15 @@ sequenceDiagram
 | `firmware.finishUpdate` 是否需要携带 completion summary、expected total bytes、文件列表摘要或仅携带 updateSessionId？ | protocol / firmware | TBD | REVIEW-ASK | Stage 20 定义 finish request/response 最小字段。 |
 | A/B 设备是否要求 Host 调用 `firmware.confirmUpdate`，还是设备自确认？ | firmware / conformance | TBD | REVIEW-ASK | 决定 confirm 是否纳入 P0。 |
 | 升级过程中是否要求电量、温度、供电、空间等 preflight 检查字段返回给 UI？ | product / protocol | TBD | REVIEW-ASK | 补 capability/preflight schema。 |
-| URL 远程升级是否作为同一页面扩展入口，还是本 flow 只覆盖 PC 本地上传？ | product | TBD | REVIEW-ASK | 决定 URL mode 是否纳入 P1 flow。 |
+| URL 远程升级是否与 PC 本地上传共用同一页面？ | product | TBD | REVIEW-ASK | URL 模式按下节联调，页面入口由产品确认。 |
 | `firmware.info` 和 `device.info` 的版本字段边界如何划分，避免 App 同时读两处产生冲突？ | architecture / protocol | TBD | REVIEW-ASK | 对齐 device/system/firmware 信息边界。 |
 | 哪些 AXDP Alpha/Beta、Rooms、Signage、VM33 旧协议字段可以进入稳定 `legacyRefs`？ | legacy / protocol | TBD | REVIEW-ASK | Stage 20/30 逐项确认 legacy mapping。 |
+
+## 12. 云端 URL 升级（P1 草案）
+
+协议字段和状态规则见 [云端 URL 升级](../protocol/firmware/firmware.update.md#13-云端-url-升级-p1-草案)。
+
+1. 设备主动建立 Cloud Reverse 会话。云端在 Identify 订阅固件进度与状态事件，会话就绪后查询 URL 升级能力。
+2. 设备声明支持 `md5` 后，平台先保存升级任务及幂等键，再下发 HTTPS 下载地址、目标版本和整包 MD5。设备返回升级会话 ID，平台显示任务已受理。
+3. 设备通过 HTTPS 下载并计算整包 MD5，校验通过后安装。MD5 不匹配时上报 `FW_HASH_MISMATCH` 并结束任务。仅下载阶段推送可量化的百分比，校验和安装阶段上报状态变化。
+4. 安装成功后，设备保存并上报 `confirmed`，再按需重启。平台收到 `confirmed` 即结束任务。若平台漏收终态，可在重连后查询已保存的结果。受理响应丢失时用原参数和幂等键找回任务。
