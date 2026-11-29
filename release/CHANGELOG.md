@@ -4,6 +4,100 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.22.0
+
+### Protocol
+
+- Aligns the license device-channel contract with the platform's current
+  behavior. Method shapes, method IDs, field IDs and the existing error
+  code values are unchanged.
+- The `deviceId` in the `license.reportReceipt`, `license.reconcile` and
+  `license.resolveCredential` params is always the platform-assigned
+  device identifier (`^axldev_[0-9a-f]{32}$`), whichever key currently
+  addresses the connection. The platform cross-validates that it resolves
+  to the same device subject as the connection's self-reported identity
+  rather than comparing strings.
+- A device must accept and install a credential whose version equals the
+  version it already holds (`accepted: true`). Only a strictly lower
+  version is rejected with `LICENSE_CREDENTIAL_STALE`; the platform may
+  redeliver the selected version after a delivery attempt whose outcome it
+  did not receive.
+- `LICENSE_IDENTITY_INVALID` (0x7001) now spells out its cases: only a
+  self-reported value matching neither identity pattern is terminal. A
+  self-reported deviceId unknown to the platform, or a request deviceId
+  that does not resolve to the connection's device subject, is recovered
+  by re-running `registerIdentity` while keeping the local identity and
+  the installed credential.
+- `LICENSE_CREDENTIAL_STALE` (0x7003) is also returned by
+  `license.reconcile` when the device-reported version is ahead of the
+  ledger; the device then keeps its current credential and waits.
+
+### Registry
+
+- Adds vendor error `0x7004` `LICENSE_DEVICE_DISABLED` (draft,
+  `retryable: true`): the device subject is disabled by the platform. The
+  state is recoverable; devices keep their identity, registration
+  reference and installed credential and retry with backoff. `0x7004` had
+  only been cited as an upstream candidate number and was never
+  registered.
+- Updates `contract/registry/domains/license/domain.yaml`: the declared
+  errors of `license.registerIdentity` become `SUCCESS`,
+  `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID` and
+  `LICENSE_DEVICE_DISABLED`; `license.reportReceipt` adds
+  `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID`,
+  `LICENSE_DEVICE_NOT_FOUND` and `LICENSE_DEVICE_DISABLED`;
+  `license.reconcile` adds `INTERNAL_ERROR`, `LICENSE_IDENTITY_INVALID`,
+  `LICENSE_CREDENTIAL_STALE` and `LICENSE_DEVICE_DISABLED` and drops
+  `NOT_FOUND`. `license.registerIdentity` no longer declares
+  `INVALID_ARGUMENT` or `UNAVAILABLE`, which the platform does not return.
+- Rewords the `LICENSE_IDENTITY_INVALID` (0x7001) and
+  `LICENSE_CREDENTIAL_STALE` (0x7003) descriptions. `PERMISSION_DENIED`,
+  `license.deliverCredential` and `license.resolveCredential` are
+  unchanged.
+- Method and capability IDs, `bitOffset`s, field IDs, names, statuses and
+  `since` values are unchanged; no error code value is reused. Generated
+  artifacts are refreshed via the generator only.
+
+### Schemas
+
+- No field is added, removed or renumbered. Description-only updates:
+  `ReportReceiptParams.deviceId`, `ReconcileParams.deviceId` and
+  `ResolveCredentialParams.deviceId` (platform-assigned identifier
+  semantics, `max_length` stays 40) and `DeliverCredentialResult.accepted`
+  (equal-version reinstall).
+
+### Conformance
+
+- Refreshes the generator protocol snapshots
+  (`protocol.generated.json` / `protocol.generated.md`) for the updated
+  error declarations and descriptions. No new conformance cases; the
+  license flow document records the added test focus (equal-version
+  reinstall, recoverable identity cases, device disabled).
+
+### Migration
+
+- No wire-format change. Existing method IDs, field IDs and error code
+  values keep working.
+- Platforms must return `LICENSE_DEVICE_DISABLED` (0x7004) instead of the
+  common `PERMISSION_DENIED` when the device subject is disabled, so that
+  devices retry with backoff and recover once the device is re-enabled.
+- Devices must handle the newly declared errors: rebuild the local
+  identity only for the terminal identity case, keep the current
+  credential on a reconcile `LICENSE_CREDENTIAL_STALE`, and keep identity
+  and credential on `LICENSE_DEVICE_DISABLED`.
+- Devices that fill `deviceId` from the connection's current
+  self-reported key must send the platform-assigned deviceId instead. On
+  the first-registration connection the self-reported key is still the
+  identity_value, which does not fit the 40-character field.
+- Devices that reject an equal-version delivery must accept it; otherwise
+  the platform never receives an acknowledgement for that device.
+
+### Runtime Impact
+
+- Runtime implementations targeting the license domain must bind this
+  exact spec tag; the upstream platform aligns the device-disabled error
+  code and the method error declarations with this registry.
+
 ## spec/v0.21.0
 
 ### Protocol

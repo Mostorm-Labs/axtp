@@ -5,7 +5,7 @@ generated: true
 domain: license
 feature: license.credentialDelivery
 registry: contract/registry/domains/license/domain.yaml
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-29
 ---
 
 # license.credentialDelivery
@@ -35,7 +35,7 @@ lastReviewed: 2026-11-27
 | 是否可直接实现 | 是。正式实现合同以 `contract/protocol/axtp.protocol.yaml` / `contract/generated/**` 为准。 |
 | 主要交互 | RPC（云→设备下发 + 设备→云回执；零自定义事件） |
 | 是否使用 STREAM | 否 |
-| Registry readiness | ready（registry + generated 均已刷新，validate/test 全绿；2026-11-27 amend（移除 policyVersion）已重新生成） |
+| Registry readiness | ready（registry + generated 均已刷新，validate/test 全绿；2026-11-27 amend（移除 policyVersion）、2026-11-29 amend（reportReceipt errors 声明、交付失败归类、同版本幂等重装）已重新生成） |
 | Conformance | needed |
 | 主要未决问题 | 无。 |
 
@@ -74,7 +74,7 @@ lastReviewed: 2026-11-27
 | Params Schema | `DeliverCredentialParams` |
 | Result Schema | `DeliverCredentialResult` |
 | 是否触发事件 | 否（零自定义事件，见 §4） |
-| 幂等性 / 异步性 | 平台侧串行约束（同设备同时刻至多一张在途凭证）；超时/断连 = 结果未知（非失败，等对账收敛）；平台侧**双键回退寻址**（优先已注册 deviceId，未命中经 identity 映射回退 identity_value——首注册同连接窗口；设备侧对寻址无感知） |
+| 幂等性 / 异步性 | 平台侧串行约束（同设备同时刻至多一张在途凭证）；超时/断连 = 平台记为失败、不立刻重发（由上线、对账、巡检补发）；平台侧**双键回退寻址**（优先已注册 deviceId，未命中经 identity 映射回退 identity_value——首注册同连接窗口；设备侧对寻址无感知） |
 | 常见错误 | 设备拒绝以 `accepted=false` + `errorCode` 表达（候选 `LICENSE_CREDENTIAL_STALE`）；通道级错误沿用通用错误 |
 
 #### 3.1.1 请求参数 Params：`DeliverCredentialParams`
@@ -90,7 +90,7 @@ lastReviewed: 2026-11-27
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `accepted` | bool | yes | true / false | none | 设备侧验签 + 身份匹配 + 原子安装成功为 true。 |
+| `accepted` | bool | yes | true / false | none | 设备侧验签 + 身份匹配 + 原子安装成功为 true；版本与设备当前持有版本相等的下发按幂等重装处理，同样应答 true。 |
 | `errorCode` | string | no | 候选 `LICENSE_CREDENTIAL_STALE` | none | accepted=false 时必填；当前唯一拒绝码（版本低于设备高水位/验签失败，防回滚）。字段形态（候选名 string）见 §11。 |
 
 #### 3.1.3 d block 示例
@@ -157,13 +157,14 @@ success:
 
 | 错误 | 场景 | 返回建议 |
 |---|---|---|
-| `LICENSE_CREDENTIAL_STALE`（候选） | 凭证 (修订号, 代次) 低于设备本地高水位（防回滚）或验签失败。 | 业务 result 形态：accepted=false + errorCode（非通道错误）；平台不重发旧版（补发永远取台账最新）。 |
+| `LICENSE_CREDENTIAL_STALE` | 凭证 (修订号, 代次) 严格低于设备本地高水位（防回滚）或验签失败；版本相等不属于拒绝情形（按正常安装处理）。 | 业务 result 形态：accepted=false + errorCode（非通道错误）；平台不重发旧版（补发永远取台账最新）。 |
 | `INVALID_ARGUMENT`（占位） | 载荷字段非法/工件损坏。 | 返回字段路径。 |
 
 #### 3.1.6 规则
 
 - 串行下发：同设备同时刻至多一张在途凭证；多授权来源在平台侧聚合为一份凭证，设备对多 Grant 无感知。
-- 下发结果未知（通道超时/断连）MUST 归为「结果未知」而非失败：不判失败、不触发旧版重发覆盖新版本，等待对账收敛。
+- 通道调用超时、调用中连接断开、设备忙、资源不足等没有拿到设备结论的下发结果，平台在交付事件里记为失败并带原因码；平台 MUST NOT 因此立刻重发，也 MUST NOT 以旧版覆盖新版本——补发由设备上线、对账、定时巡检触发，始终下发台账当前的选定凭证。设备在平台发包前就不在线时，平台不记事件，等设备上线。设备可能其实已经装上这份凭证，之后的补发按同版本幂等重装处理。
+- 版本相等的下发 MUST 按正常安装流程处理并应答 `accepted: true`，不得拒绝；只有版本严格低于设备当前持有版本才拒绝（`accepted: false` + `LICENSE_CREDENTIAL_STALE`）。平台发现设备已持有选定版本时仍会下发一次，设备若拒绝同版本下发，平台将永远等不到确认。
 - 本调用响应 accepted=true 可作为安装确认（DEVICE_ACK）依据——平台对本方法响应 ACK 与 `reportReceipt` 走同一采信逻辑（deliveryRef = 当次 deliveryId），二者重复到达幂等、acknowledged 指针只进不退。
 - `deliveryId` / `reason` 为通道侧元数据（axlic 冻结载荷不可增字段），不进入 CBOR 工件。
 - 本调用为 S2D：平台侧统一**双键回退寻址**——优先已注册 deviceId，未命中经 identity 映射回退 identity_value（首注册同连接窗口），设备侧对寻址无感知。
@@ -180,13 +181,13 @@ success:
 | Result Schema | `ReportReceiptResult` |
 | 是否触发事件 | 否（零自定义事件，见 §4） |
 | 幂等性 / 异步性 | 同步受理；同一逻辑下发尝试的回执事件幂等（重复上报不产生双重计数）；acknowledged 指针只进不退 |
-| 常见错误 | `INVALID_ARGUMENT`（字段非法）；采信不满足时以 accepted=false 应答而非错误 |
+| 常见错误 | `INVALID_ARGUMENT`（`outcome` 非法、REJECTED 缺 `errorCode`）、`LICENSE_IDENTITY_INVALID`（0x7001，见 §3.2.5）、`LICENSE_DEVICE_NOT_FOUND`（0x7002，平台数据异常）、`LICENSE_DEVICE_DISABLED`（0x7004）、`INTERNAL_ERROR`；采信不满足时以 accepted=false 应答而非错误 |
 
 #### 3.2.1 请求参数 Params：`ReportReceiptParams`
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | = 连接寻址键当前自报值（已注册形态，平台分配）；交叉校验 params.deviceId === context.deviceUniqueId。 |
+| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | 平台分配的设备标识，不论本连接当前以哪个键寻址（deviceId 或 identity 回退）都填同一个值——首次注册的同一条连接上自报键仍是 identity_value，但请求里已填注册响应返回的 deviceId。平台校验它与连接自报身份解析到**同一设备主体**（不是字符串相等），不一致返回 `LICENSE_IDENTITY_INVALID`（0x7001）。 |
 | `credentialId` | string | yes | uuid 格式 | none | 回执针对的凭证工件标识。 |
 | `outcome` | string enum | yes | `INSTALLED` / `EXPORTED` / `REJECTED` | none | 安装确认 / 离线导出记录 / 拒绝。 |
 | `errorCode` | string | no | 候选 `LICENSE_CREDENTIAL_STALE` | none | outcome=REJECTED 时必填；亦为设备拒绝 `deliverCredential` 的唯一拒绝码。 |
@@ -242,7 +243,11 @@ success:
 
 | 错误 | 场景 | 返回建议 |
 |---|---|---|
-| `INVALID_ARGUMENT` | 字段非法（如 REJECTED 缺 errorCode）。 | 返回字段路径。 |
+| `INVALID_ARGUMENT` | 字段非法（`outcome` 非法、REJECTED 缺 `errorCode`）。 | 返回字段路径。 |
+| `LICENSE_IDENTITY_INVALID`（0x7001） | 请求 `deviceId` 与连接自报身份没有解析到同一个设备主体（任一侧解析不到，或不是同一主体）。 | 设备重新 `registerIdentity` 取回 deviceId 并保存后重试；MUST NOT 重建本地身份，MUST NOT 清空已安装凭证。 |
+| `LICENSE_DEVICE_NOT_FOUND`（0x7002） | 回执采信时设备的下发指针行缺失——平台数据异常，正常流程到不了。 | 记录诊断，稍后重试。 |
+| `LICENSE_DEVICE_DISABLED`（0x7004） | 设备主体被平台禁用。 | 可恢复：保留本地身份、注册引用与已安装凭证，按退避间隔重试；平台重新启用后即恢复。 |
+| `INTERNAL_ERROR` | 平台内部错误。 | 稍后重试。 |
 
 已定案：回执不满足采信条件（无法关联真实下发尝试 / 工件不符，含离线导出 credentialId 反查失败）以 `accepted=false` **业务应答**表达，MUST NOT 使用 NOT_FOUND 通道错误（§11 decided，2026-11-18）。
 
@@ -292,17 +297,19 @@ Capability name（候选）: `license.credentialDelivery`。`[REVIEW-DRAFT]`
 → 设备验签 / 身份匹配 / 原子安装
 → 设备调用 license.reportReceipt(INSTALLED, deliveryRef = d-8a41c7)
 ← accepted=true → 台账 acknowledged 指针推进 → 已确认收敛
-（通道超时 → 结果未知 → 设备上线后经 license.reconcile 收敛，见 license.reconciliation 草案）
+（通道超时 → 平台记为失败、不立刻重发 → 设备上线 / 对账 / 巡检时补发或经 license.reconcile 收敛，见 license.reconciliation 草案）
 ```
 
 ## 8. 错误
 
 | 错误 | 适用场景 | 说明 |
 |---|---|---|
-| `LICENSE_CREDENTIAL_STALE` | 凭证版本低于设备高水位（防回滚）或验签失败——设备拒绝下发/REJECTED 回执的唯一拒绝码。 | **已采纳：0x7003**（domain: vendor，`contract/registry/error/error_code.yaml`，2026-11-18）。 |
-| `LICENSE_DEVICE_NOT_FOUND`（关联） | deviceId 无法定位主体（回执/探测侧）——详见 `license.reconciliation` 草案 §8。 | **已采纳：0x7002**（domain: vendor）。 |
+| `LICENSE_CREDENTIAL_STALE` | 凭证版本严格低于设备高水位（防回滚）或验签失败——设备拒绝下发 / REJECTED 回执的唯一拒绝码。平台在 `license.reconcile` 中也以此码表示「设备上报版本超前台账」的对账方向，此时设备保留现有凭证、等待平台处理（见 `license.reconciliation` §3.1.5）。 | **已采纳：0x7003**（domain: vendor，`contract/registry/error/error_code.yaml`，2026-11-18；2026-11-29 说明补对账方向）。 |
+| `LICENSE_DEVICE_NOT_FOUND`（关联） | 平台数据异常：回执采信或返回凭证时设备的下发指针行缺失，正常流程到不了。 | **已采纳：0x7002**（domain: vendor）；详见 `license.reconciliation` 草案 §8。 |
+| `LICENSE_IDENTITY_INVALID`（关联） | 回执请求的 `deviceId` 与连接自报身份未解析到同一设备主体——设备重新 `registerIdentity` 取回 deviceId，不重建身份、不清凭证。 | **已采纳：0x7001**（domain: vendor）；详见 `license.registration` §8。 |
+| `LICENSE_DEVICE_DISABLED`（关联） | 设备主体被平台禁用（三个设备方法共用）——保留身份与凭证、按退避重试。 | **已采纳：0x7004**（domain: vendor）；详见 `license.registration` §8。 |
 
-上游候选码 0x7004–0x7006（NOT_ENTITLED / RATE_LIMITED / INTERNAL）不进本提案，处置口径见 `license.registration` §8。
+上游候选码 NOT_ENTITLED / RATE_LIMITED / INTERNAL 不进本提案（0x7004 已于 2026-11-29 分配给 `LICENSE_DEVICE_DISABLED`），处置口径见 `license.registration` §8。
 
 ## 9. Legacy 映射
 
@@ -312,11 +319,11 @@ Capability name（候选）: `license.credentialDelivery`。`[REVIEW-DRAFT]`
 
 | 类型 | 要点 |
 |---|---|
-| registry readiness | adopted + amended——已写入 `contract/registry/domains/license/domain.yaml`（0x1902/0x1904）与 `error_code.yaml`（0x7003）；2026-11-19 amend（deviceId/双键回退）、2026-11-27 amend（移除 policyVersion）已刷新 generated。 |
-| conformance focus | 串行下发不变量（同设备至多一张在途）、超时=结果未知、回执采信条件、EXPORTED 不算安装、ACK 与回执同一采信逻辑幂等。 |
+| registry readiness | adopted + amended——已写入 `contract/registry/domains/license/domain.yaml`（0x1902/0x1904）与 `error_code.yaml`（0x7003）；2026-11-19 amend（deviceId/双键回退）、2026-11-27 amend（移除 policyVersion）、2026-11-29 amend（reportReceipt errors 声明、deviceId 口径、交付失败归类、同版本幂等重装）已刷新 generated。 |
+| conformance focus | 串行下发不变量（同设备至多一张在途）、超时/断连记为失败且不立即重发、同版本幂等重装（accepted=true）、回执采信条件、EXPORTED 不算安装、ACK 与回执同一采信逻辑幂等。 |
 | happy path | ISSUE 下发 → INSTALLED 回执 → accepted=true 收敛。 |
 | boundary case | 空权益集清权凭证（reason=REVOKE）为合法工件必须可安装；Base64 大载荷（≈87KB）通道承载。 |
-| error case | 防回滚拒绝（旧版本凭证）；不可关联回执 accepted=false；REJECTED 缺 errorCode 拒请求。 |
+| error case | 防回滚拒绝（严格更低版本的凭证）；同版本重装应答 accepted=true；不可关联回执 accepted=false；REJECTED 缺 errorCode 拒请求；回执 deviceId 与连接身份不一致 → 0x7001（重新注册，不重建身份）。 |
 | compatibility | 仅 JSON 编码；通道侧不再承载 policyVersion（draft 状态 breaking correction，已移除的 fieldId 不复用）；`errorCode`/`deliveryRef` 字段语义与上游契约对齐（其数值码引用误引已登记 flow OQ-6，以 registry 值为准）。 |
 
 ## 11. 待确认问题
@@ -337,6 +344,7 @@ Capability name（候选）: `license.credentialDelivery`。`[REVIEW-DRAFT]`
 | 2026-11-18 | 初版采纳（0x1902 / 0x1904 / capability 0x1902 / vendor 0x7003），随 v0.19.0 生成发布。 | Stage 30 采纳。 | — |
 | 2026-11-19 | `ReportReceiptParams.deviceId` 格式改 `^axldev_[0-9a-f]{32}$`（40 字符，max_length 36→40），语义 = 连接寻址键当前自报值（已注册形态）；`deliverCredential` 补平台侧双键回退寻址规则（优先 deviceId，未命中回退 identity_value）；设备侧身份匹配口径改为「凭证载荷 device_id 与本地注册引用比对」。 | 同步上游设备身份定案（flow OQ-7）。 | draft 状态下 breaking correction——id/fieldId/bitOffset/name/status/since 全部保持；YAML 仅改 max_length 与 description；generated 产物经 Stage 50 重新生成。 |
 | 2026-11-27 | 删除 `DeliverCredentialParams.policyVersion`（`0x02`，原必填）；params 收敛为 `{ deliveryId, credential }`；通道侧元数据只保留 `deliveryId` 与 `reason`。 | 同 `license.reconciliation` 修订记录（2026-11-27）：上游授权数据模型不存在「策略行集版本」概念。 | draft 状态下 breaking correction。方法与 capability ID、bitOffset、status/since、其余 fieldId（`0x01`、`0x03`）和 name 全部保持；已移除的 fieldId `0x02` 登记为 `retired_field_ids` 不复用；generated 产物经 Stage 50 重新生成。 |
+| 2026-11-29 | ① `license.reportReceipt` 的 errors 改为 `[SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_DISABLED]`；② `ReportReceiptParams.deviceId` 口径改为平台分配值——与连接当前以哪个键寻址无关，平台校验的是解析到同一设备主体而非字符串相等；③ 下发结果分类调整：通道超时、调用中连接断开、设备忙、资源不足等未拿到设备结论的结果由平台记为失败并带原因码，平台不立刻重发，补发由上线 / 对账 / 巡检触发且始终取台账当前选定凭证；④ 新增设备侧约束：版本相等的下发按正常安装处理并应答 `accepted: true`，仅严格更低版本才拒绝（`DeliverCredentialResult.accepted` 说明同步）；⑤ 0x7003 说明补对账方向。 | 同步上游平台 license 实现的现行口径。 | draft 状态下修正。方法与 capability ID、bitOffset、fieldId、name、status/since 全部保持，既有错误码取值不变，`max_length` 不变；generated 产物经 Stage 50 重新生成。 |
 
 ## 附录 C. Registry 草案输入（已采纳定稿）
 
@@ -368,7 +376,7 @@ methods:
     request_schema: ReportReceiptParams
     response_schema: ReportReceiptResult
     recommended_encoding: [json]
-    errors: [SUCCESS, INVALID_ARGUMENT]        # 采信不满足走 accepted=false 业务应答，不用 NOT_FOUND
+    errors: [SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_DISABLED]   # 采信不满足走 accepted=false 业务应答，不用 NOT_FOUND
 capabilities:
   - id: 0x1902
     name: license.credentialDelivery

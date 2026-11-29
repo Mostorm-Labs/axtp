@@ -1095,7 +1095,7 @@ errors:
     name: LICENSE_IDENTITY_INVALID
     domain: vendor
     status: draft
-    description: License registration identity adoption failed — the dual-form patterns (unregistered identity_value ^[0-9a-f]{128}$ or platform-assigned deviceId ^axldev_[0-9a-f]{32}$) both fail to match, or the identity_value is already mapped to another subject; terminal error, the device must rebuild its local identity before retrying. Used by the license business domain.
+    description: License identity could not be adopted. Cases and device handling — (a) the self-reported value matches neither the identity_value pattern ^[0-9a-f]{128}$ nor the deviceId pattern ^axldev_[0-9a-f]{32}$, which is terminal, so the device rebuilds the local identity and retries; (b) the self-reported deviceId is unknown to the platform, so the device drops the stored deviceId reference and re-registers via the identity_value, keeping the local identity; (c) on reconcile or reportReceipt the request deviceId and the connection identity do not resolve to the same device subject, so the device re-runs registerIdentity to obtain the deviceId, keeping the local identity and the installed credential; (d) the identity_value is already mapped to a non-device subject or the deviceId is already taken by a non-device subject, a platform-side data error. Used by the license business domain.
     retryable: false
 
   - id: 0x7002
@@ -1109,5 +1109,12 @@ errors:
     name: LICENSE_CREDENTIAL_STALE
     domain: vendor
     status: draft
-    description: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Used by the license business domain.
+    description: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Also returned by license.reconcile when the device-reported version is ahead of the ledger — the device keeps its current credential and waits, and the platform does not deliver in this state. Used by the license business domain.
     retryable: false
+
+  - id: 0x7004
+    name: LICENSE_DEVICE_DISABLED
+    domain: vendor
+    status: draft
+    description: The device subject is disabled by the platform, which is a recoverable state — the device keeps its local identity, registration reference, and installed credential, retries with backoff, and regains access once the platform re-enables the device. Used by the license business domain.
+    retryable: true

@@ -5,7 +5,7 @@ generated: true
 domain: license
 feature: license.reconciliation
 registry: contract/registry/domains/license/domain.yaml
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-29
 ---
 
 # license.reconciliation
@@ -37,13 +37,13 @@ lastReviewed: 2026-11-27
 | 是否可直接实现 | 是。正式实现合同以 `contract/protocol/axtp.protocol.yaml` / `contract/generated/**` 为准。 |
 | 主要交互 | RPC（设备→云对账 + 云→设备探测；零自定义事件） |
 | 是否使用 STREAM | 否 |
-| Registry readiness | ready（registry + generated 均已刷新，validate/test 全绿；2026-11-27 amend（移除 policyVersion）已重新生成） |
+| Registry readiness | ready（registry + generated 均已刷新，validate/test 全绿；2026-11-27 amend（移除 policyVersion）、2026-11-29 amend（reconcile errors 声明、deviceId 口径、判定顺序、0x7003 对账方向）已重新生成） |
 | Conformance | needed |
 | 主要未决问题 | 无。 |
 
 ## 1. 功能说明
 
-下发是尽力而为的（超时 ≠ 失败），对账保证最终一致：设备上线/重连时必须发起对账，平台比对设备当前持有的凭证版本对 (authorityRevision, credentialGeneration) 与台账选定凭证，并以平台端重新评估的权益结果为准，返回台账最新凭证（或补签受理）。队列 worker 在下发前经 `license.resolveCredential` 纯探测设备持有版本，避免向已收敛设备重复下发大载荷。
+下发是尽力而为的（超时/断连由平台记为失败、不立刻重发），对账保证最终一致：设备上线/重连时必须发起对账，平台先按台账重新评估权益，再比对设备上报的凭证版本对 (authorityRevision, credentialGeneration)：重新评估结果与选定凭证不同即受理补签，否则按版本对返回台账最新凭证或已最新。队列 worker 在下发前经 `license.resolveCredential` 纯探测设备持有版本，探测只拦截「设备版本超前台账」这一种情况（此时平台不下发）。
 
 公共 RPC envelope、错误约定与 schema 展开遵循 [Protocol Draft Conventions](../draft-conventions.md)。业务场景与协议覆盖分析见 [license-entitlement-lifecycle flow](../../flows/license-entitlement-lifecycle.md)；接口素材来源：上游业务规格（设备权益授权系统，平台侧特性规格）的设备通道方法契约。对账为权威、回执为受采信条件约束的加速信号；台账未收敛集路由与 sweep 兜底为平台内部行为，不入协议。
 
@@ -77,20 +77,20 @@ lastReviewed: 2026-11-27
 | Result Schema | `ReconcileResult` |
 | 是否触发事件 | 否（零自定义事件，见 §4） |
 | 幂等性 / 异步性 | 同步应答；补签受理异步完成（幂等键防重），产物经 `license.deliverCredential` 推送或后续对账取得 |
-| 常见错误 | `INVALID_ARGUMENT`；候选 `LICENSE_DEVICE_NOT_FOUND`（见 §8） |
+| 常见错误 | `INVALID_ARGUMENT`、`LICENSE_IDENTITY_INVALID`（0x7001）、`LICENSE_CREDENTIAL_STALE`（0x7003）、`LICENSE_DEVICE_NOT_FOUND`（0x7002）、`LICENSE_DEVICE_DISABLED`（0x7004）、`INTERNAL_ERROR`（见 §3.1.5 / §8） |
 
 #### 3.1.1 请求参数 Params：`ReconcileParams`
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | = 连接寻址键当前自报值（已注册形态，平台分配）；平台回退寻址时该字段填连接当前自报值。 |
+| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | 平台分配的设备标识，不论本连接当前以哪个键寻址（deviceId 或 identity 回退）都填同一个值——首次注册的同一条连接上自报键仍是 identity_value，但请求里已填注册响应返回的 deviceId。平台校验它与连接自报身份解析到**同一设备主体**（不是字符串相等），不一致返回 `LICENSE_IDENTITY_INVALID`（0x7001）。 |
 | `version` | `LicenseVersionPair` | no | 见 §6.3 | 省略 | 设备当前持有的凭证版本对（修订号/代次）——**无凭证时整体省略**（复用共享 schema，§11 decided）。 |
 
 #### 3.1.2 返回结果 Result：`ReconcileResult`
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `upToDate` | bool | yes | true / false | none | 设备已最新（指针自洽且聚合一致）时 true。零授权链、清权未产出、聚合漂移形态 MUST NOT 为 true。 |
+| `upToDate` | bool | yes | true / false | none | 设备已最新（指针自洽且聚合一致）时 true。「应签而未签」形态（见 §3.1.6）MUST NOT 为 true。 |
 | `credential` | `LicenseCredentialInfo` | no | 见 §6.2 | 省略 | 台账最新凭证（upToDate=false 且已有工件时）。 |
 | `reissueAccepted` | bool | no | true / false | 省略 | 补签受理形态标志（应签而未签/清权未产出/聚合漂移——无凭证字节可返回时），与 `credential` 互斥。 |
 
@@ -170,20 +170,24 @@ success:
 
 | 错误 | 场景 | 返回建议 |
 |---|---|---|
-| `NOT_FOUND`（占位） | deviceId 无法定位主体。 | 候选 `LICENSE_DEVICE_NOT_FOUND`；正式码 `TBD after adoption`。 |
-| `INVALID_ARGUMENT` | 版本对部分省略（要么齐备、要么整体省略）等字段非法。 | 返回字段路径。 |
+| `LICENSE_IDENTITY_INVALID`（0x7001） | 请求 `deviceId` 与连接自报身份没有解析到同一个设备主体（任一侧解析不到，或不是同一主体）。 | 设备重新 `registerIdentity` 取回 deviceId 并保存后重试；MUST NOT 重建本地身份，MUST NOT 清空已安装凭证。 |
+| `LICENSE_CREDENTIAL_STALE`（0x7003） | 设备上报的版本对高于平台台账（对账方向）。 | 设备保留现有凭证，不回退、不丢弃，等待平台处理；这种状态只在平台回滚或修数后出现，需运营介入，平台此时不下发。 |
+| `LICENSE_DEVICE_NOT_FOUND`（0x7002） | 平台数据异常（设备的下发指针行缺失），正常流程到不了。 | 记录诊断，稍后重试。 |
+| `LICENSE_DEVICE_DISABLED`（0x7004） | 设备主体被平台禁用。 | 可恢复：保留本地身份、注册引用与已安装凭证，按退避间隔重试；平台重新启用后即恢复。 |
+| `INVALID_ARGUMENT` | 版本对只带一半（要么齐备、要么整体省略）等字段非法。 | 返回字段路径。 |
+| `INTERNAL_ERROR` | 平台内部错误。 | 稍后重试。 |
 
 #### 3.1.6 规则
 
 - 对账为权威：比对设备上报的凭证版本对 (authorityRevision, credentialGeneration) 与台账选定凭证，并以平台端重新评估的权益结果为准；离线设备上线后经对账收敛，不丢失、不重复、不取旧版。
-- 重评估漂移形态（设备版本对已与台账选定凭证一致，但平台重新评估的权益与该凭证不一致，例如来源到期、授权变化）MUST NOT 返回旧凭证——以补签受理形态触发重签。
-- 已注册但授权链未建立、权威态已吊销且清权未产出、签发最终失败等「应签而未签」形态 MUST NOT 应答 upToDate=true，同以补签受理形态受理。
+- 平台先重新评估权益、再比对设备版本对：只要重新评估结果与选定凭证不同（例如来源到期、授权变化），不论设备上报的版本对是否与台账一致，MUST NOT 把旧凭证作为最新返回——以补签受理形态受理重签。
+- 「应签而未签」形态（例如授权链未建立、应清权而清权凭证未产出、签发最终失败；具体未收敛类别属平台内部口径）MUST NOT 应答 upToDate=true，同以补签受理形态受理。
 - 已放弃送达（粘性终态）的链，设备主动对账仍可触发清权补签；台账观测态不因晚到收敛翻回（平台侧语义）。
 - 补签受理幂等（幂等键防重）；设备重放对账无副作用。
 
 ### 3.2 `license.resolveCredential`
 
-**用途**：平台队列 worker 在下发前探测设备当前持有版本（纯探测），比对后决定是否真正下发——避免向已收敛设备重复下发大载荷。
+**用途**：平台队列 worker 在下发前探测设备当前持有版本（纯探测），只拦截「设备版本超前台账」这一种情况（此时平台不下发）；设备没有凭证、版本落后或已持有选定版本时，平台都会下发一次。
 
 | 项 | 内容 |
 |---|---|
@@ -192,13 +196,13 @@ success:
 | Result Schema | `ResolveCredentialResult` |
 | 是否触发事件 | 否（零自定义事件，见 §4） |
 | 幂等性 / 异步性 | 同步应答、纯探测、无副作用 |
-| 常见错误 | `INVALID_ARGUMENT`；候选 `LICENSE_DEVICE_NOT_FOUND`（见 §8） |
+| 常见错误 | `INVALID_ARGUMENT`；`LICENSE_DEVICE_NOT_FOUND`（0x7002，已采纳，见 §8） |
 
 #### 3.2.1 请求参数 Params：`ResolveCredentialParams`
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | = 连接寻址键当前自报值（已注册形态，平台分配）；平台回退寻址（经 identity 映射）时该字段填连接当前自报值——与 `reportReceipt` / `reconcile` 口径一致。 |
+| `deviceId` | string | yes | `^axldev_[0-9a-f]{32}$` | none | 平台分配的设备标识，与 `reportReceipt` / `reconcile` 口径一致；本方法由平台发起，平台寻址连接（优先 deviceId，未命中经 identity 映射回退）后在 `params.deviceId` 里填入的也是平台分配值，寻址键本身不出现在参数里。 |
 
 #### 3.2.2 返回结果 Result：`ResolveCredentialResult`
 
@@ -252,7 +256,7 @@ success:
 
 | 错误 | 场景 | 返回建议 |
 |---|---|---|
-| `NOT_FOUND`（占位） | deviceId 无法定位主体。 | 候选 `LICENSE_DEVICE_NOT_FOUND`；正式码 `TBD after adoption`。 |
+| `LICENSE_DEVICE_NOT_FOUND`（0x7002） | deviceId 无法定位主体。 | 已采纳（domain: vendor，见 §8）。 |
 | `INVALID_ARGUMENT` | 字段非法。 | 返回字段路径。 |
 
 #### 3.2.6 规则
@@ -329,9 +333,12 @@ Capability name（候选）: `license.reconciliation`。`[REVIEW-DRAFT]`
 
 | 错误 | 适用场景 | 说明 |
 |---|---|---|
-| `LICENSE_DEVICE_NOT_FOUND` | deviceId 无法定位主体。 | **已采纳：0x7002**（domain: vendor，`contract/registry/error/error_code.yaml`，2026-11-18）。 |
+| `LICENSE_DEVICE_NOT_FOUND` | 平台数据异常：回执采信或返回凭证时设备的下发指针行缺失，正常流程到不了。 | **已采纳：0x7002**（domain: vendor，`contract/registry/error/error_code.yaml`，2026-11-18）。 |
+| `LICENSE_IDENTITY_INVALID`（关联） | 对账请求的 `deviceId` 与连接自报身份未解析到同一设备主体——设备重新 `registerIdentity` 取回 deviceId，不重建身份、不清凭证。 | **已采纳：0x7001**（domain: vendor）；详见 `license.registration` §8。 |
+| `LICENSE_CREDENTIAL_STALE`（关联，对账方向） | 设备上报的版本对高于平台台账——设备保留现有凭证、等待平台处理，平台此时不下发。 | **已采纳：0x7003**（domain: vendor）；下发方向的防回滚拒绝见 `license.credentialDelivery` §8。 |
+| `LICENSE_DEVICE_DISABLED`（关联） | 设备主体被平台禁用（三个设备方法共用）——保留身份与凭证、按退避重试。 | **已采纳：0x7004**（domain: vendor）；详见 `license.registration` §8。 |
 
-上游候选码 0x7004–0x7006（NOT_ENTITLED / RATE_LIMITED / INTERNAL）不进本提案，处置口径见 `license.registration` §8。
+上游候选码 NOT_ENTITLED / RATE_LIMITED / INTERNAL 不进本提案（0x7004 已于 2026-11-29 分配给 `LICENSE_DEVICE_DISABLED`），处置口径见 `license.registration` §8。
 
 ## 9. Legacy 映射
 
@@ -341,11 +348,11 @@ Capability name（候选）: `license.reconciliation`。`[REVIEW-DRAFT]`
 
 | 类型 | 要点 |
 |---|---|
-| registry readiness | adopted + amended——已写入 `contract/registry/domains/license/domain.yaml`（0x1903/0x1905）与 `error_code.yaml`（0x7002）；2026-11-19 amend（deviceId 口径）、2026-11-27 amend（移除 policyVersion）已刷新 generated。 |
-| conformance focus | 三应答形态互斥、重评估漂移形态不返回旧凭证、应签而未签形态不答 upToDate=true、探测永不携带凭证字节、版本对整体省略规则。 |
+| registry readiness | adopted + amended——已写入 `contract/registry/domains/license/domain.yaml`（0x1903/0x1905）与 `error_code.yaml`（0x7002）；2026-11-19 amend（deviceId 口径）、2026-11-27 amend（移除 policyVersion）、2026-11-29 amend（reconcile errors 声明、deviceId 口径、判定顺序、0x7003 对账方向）已刷新 generated。 |
+| conformance focus | 三应答形态互斥、重新评估优先（结果不同即不返回旧凭证）、「应签而未签」形态不答 upToDate=true、探测永不携带凭证字节、版本对整体省略规则、对账收到 0x7003 时保留现有凭证。 |
 | happy path | 离线演进后上线对账取最新凭证；无凭证设备对账受理补签。 |
 | boundary case | 无凭证（版本对省略）；放弃送达链主动对账仍触发清权补签。 |
-| error case | deviceId 不存在（候选 `LICENSE_DEVICE_NOT_FOUND`）；版本对部分省略拒绝。 |
+| error case | 请求 deviceId 与连接身份不一致 → 0x7001（重新注册取回 deviceId，不重建身份、不清凭证）；设备版本超前台账 → 0x7003（保留现有凭证）；平台数据异常 → 0x7002；设备禁用 → 0x7004（保留身份与凭证、退避重试）；版本对部分省略拒绝。 |
 | compatibility | 仅 JSON 编码；版本对在 `ReconcileParams.version` 与 `ResolveCredentialResult.version` 同构复用；通道侧不再承载 policyVersion（draft 状态 breaking correction，已移除的 fieldId 不复用）。 |
 
 ## 11. 待确认问题
@@ -366,6 +373,7 @@ Capability name（候选）: `license.reconciliation`。`[REVIEW-DRAFT]`
 | 2026-11-18 | 初版采纳（0x1903 / 0x1905 / capability 0x1903 / vendor 0x7002），随 v0.19.0 生成发布。 | Stage 30 采纳。 | — |
 | 2026-11-19 | `ReconcileParams.deviceId` / `ResolveCredentialParams.deviceId` 格式改 `^axldev_[0-9a-f]{32}$`（40 字符，max_length 36→40），语义 = 连接寻址键当前自报值（已注册形态，平台分配）；补平台回退寻址时该字段填连接当前自报值的口径。 | 同步上游设备身份定案（flow OQ-7）。 | draft 状态下 breaking correction——id/fieldId/bitOffset/name/status/since 全部保持；YAML 仅改 max_length 与 description；generated 产物经 Stage 50 重新生成。 |
 | 2026-11-27 | 删除 `ReconcileResult.policyVersion`（`0x02`）；共享类型 `LicenseVersionTriple` 更名 `LicenseVersionPair` 并删除 `policyVersion`（`0x03`），`ReconcileParams.version` / `ResolveCredentialResult.version` 引用同步；`LicenseReconciliationCapabilities.persistentPolicyVersion` 更名 `persistentHeldVersion`（fieldId `0x01` 不变），含义收窄为「是否本地持久化已持有的凭证版本对」；方法 0x1903 / 0x1905 与 capability 0x1903 的 description 同步为版本对语义。 | 上游授权数据模型不存在「策略行集版本」概念（一张凭证可聚合多份许可证）；收敛判定由凭证版本对加平台端重新评估承载。 | draft 状态下 breaking correction。方法与 capability ID、bitOffset、status/since 全部保持，存续 fieldId 未被重新编号（更名仅限上文所列）；已移除的 fieldId 登记为 `retired_field_ids` 不复用；generated 产物经 Stage 50 重新生成。 |
+| 2026-11-29 | ① `license.reconcile` 的 errors 改为 `[SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_CREDENTIAL_STALE, LICENSE_DEVICE_DISABLED]`（移除平台不返回的 `NOT_FOUND`）；② `ReconcileParams.deviceId` / `ResolveCredentialParams.deviceId` 口径改为平台分配值——与连接当前以哪个键寻址无关，平台校验解析到同一设备主体而非字符串相等；③ 判定顺序改为「平台先重新评估权益、再比对设备版本对」；④ 探测只拦截「设备版本超前台账」一种情况；⑤ 对账错误补 0x7001 / 0x7003（对账方向）/ 0x7004 的设备处置，0x7003 说明补对账方向；⑥ 未收敛类别不再枚举平台内部口径。 | 同步上游平台 license 实现的现行口径。 | draft 状态下修正。方法与 capability ID、bitOffset、fieldId、name、status/since 全部保持，既有错误码取值不变，`max_length` 不变；0x1905 的 errors 不变；generated 产物经 Stage 50 重新生成。 |
 
 ## 附录 C. Registry 草案输入（已采纳定稿）
 
@@ -385,7 +393,7 @@ methods:
     request_schema: ReconcileParams
     response_schema: ReconcileResult
     recommended_encoding: [json]
-    errors: [SUCCESS, INVALID_ARGUMENT, NOT_FOUND, LICENSE_DEVICE_NOT_FOUND]   # 0x7002（domain: vendor）
+    errors: [SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_CREDENTIAL_STALE, LICENSE_DEVICE_DISABLED]   # 0x7001–0x7004（domain: vendor）
   - id: 0x1905
     name: license.resolveCredential
     domain: license

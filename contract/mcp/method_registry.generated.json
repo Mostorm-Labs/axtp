@@ -3241,9 +3241,9 @@
       "events": [],
       "errors": [
         "SUCCESS",
-        "INVALID_ARGUMENT",
-        "UNAVAILABLE",
-        "LICENSE_IDENTITY_INVALID"
+        "INTERNAL_ERROR",
+        "LICENSE_IDENTITY_INVALID",
+        "LICENSE_DEVICE_DISABLED"
       ],
       "idHex": "0x1901"
     },
@@ -3268,7 +3268,11 @@
       "events": [],
       "errors": [
         "SUCCESS",
-        "INVALID_ARGUMENT"
+        "INVALID_ARGUMENT",
+        "INTERNAL_ERROR",
+        "LICENSE_IDENTITY_INVALID",
+        "LICENSE_DEVICE_NOT_FOUND",
+        "LICENSE_DEVICE_DISABLED"
       ],
       "idHex": "0x1902"
     },
@@ -3294,8 +3298,11 @@
       "errors": [
         "SUCCESS",
         "INVALID_ARGUMENT",
-        "NOT_FOUND",
-        "LICENSE_DEVICE_NOT_FOUND"
+        "INTERNAL_ERROR",
+        "LICENSE_IDENTITY_INVALID",
+        "LICENSE_DEVICE_NOT_FOUND",
+        "LICENSE_CREDENTIAL_STALE",
+        "LICENSE_DEVICE_DISABLED"
       ],
       "idHex": "0x1903"
     },

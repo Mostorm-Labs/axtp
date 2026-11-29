@@ -30,7 +30,7 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | REVIEW-DRAFT | 142 |
 | REVIEW-FIX | 1 |
 | REVIEW-BLOCKER | 0 |
-| 采纳后占位残留 | 27 |
+| 采纳后占位残留 | 25 |
 
 ## 领域健康矩阵
 
