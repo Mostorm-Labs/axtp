@@ -13040,7 +13040,7 @@
           "required": true,
           "deprecated": false,
           "maxLength": 40,
-          "description": "Connection addressing key current self-reported value (registered form, axldev_ prefix); cross-validated against the connection identity."
+          "description": "Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity."
         },
         {
           "id": 2,
@@ -13111,7 +13111,7 @@
           "required": true,
           "deprecated": false,
           "maxLength": 40,
-          "description": "Connection addressing key current self-reported value (registered form, axldev_ prefix); filled with the current self-reported value also when the platform addresses via the identity fallback."
+          "description": "Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity."
         },
         {
           "id": 2,
@@ -13169,7 +13169,7 @@
           "required": true,
           "deprecated": false,
           "maxLength": 40,
-          "description": "Connection addressing key current self-reported value (registered form, axldev_ prefix); the same string as the connection addressing key, also under the platform identity-fallback addressing."
+          "description": "Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity."
         }
       ]
     },
@@ -13234,7 +13234,7 @@
           "type": "bool",
           "required": true,
           "deprecated": false,
-          "description": "True after signature verification, identity matching, and atomic install succeed."
+          "description": "True after signature verification, identity matching, and atomic install succeed; a credential whose version equals the held version is installed again and accepted (idempotent reinstall), and only a strictly lower version is rejected."
         },
         {
           "id": 2,

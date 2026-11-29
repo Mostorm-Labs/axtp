@@ -8968,8 +8968,9 @@ schemas:
         type: string
         required: true
         maxLength: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); cross-validated
-          against the connection identity.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which
+          key currently addresses the connection. The platform cross-validates that it resolves to the same device
+          subject as the connection's self-reported identity.
       - fieldId: 2
         name: credentialId
         type: string
@@ -9017,8 +9018,9 @@ schemas:
         type: string
         required: true
         maxLength: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); filled with the
-          current self-reported value also when the platform addresses via the identity fallback.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which
+          key currently addresses the connection. The platform cross-validates that it resolves to the same device
+          subject as the connection's self-reported identity.
       - fieldId: 2
         name: version
         type: LicenseVersionPair
@@ -9056,8 +9058,9 @@ schemas:
         type: string
         required: true
         maxLength: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); the same string as
-          the connection addressing key, also under the platform identity-fallback addressing.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which
+          key currently addresses the connection. The platform cross-validates that it resolves to the same device
+          subject as the connection's self-reported identity.
   ResolveCredentialResult:
     kind: object
     description: Device-held version report; never carries credential bytes.
@@ -9097,7 +9100,9 @@ schemas:
         name: accepted
         type: bool
         required: true
-        description: True after signature verification, identity matching, and atomic install succeed.
+        description: True after signature verification, identity matching, and atomic install succeed; a credential whose
+          version equals the held version is installed again and accepted (idempotent reinstall), and only a strictly
+          lower version is rejected.
       - fieldId: 2
         name: errorCode
         type: string
@@ -14207,9 +14212,9 @@ methods:
     events: []
     errors:
       - SUCCESS
-      - INVALID_ARGUMENT
-      - UNAVAILABLE
+      - INTERNAL_ERROR
       - LICENSE_IDENTITY_INVALID
+      - LICENSE_DEVICE_DISABLED
   - name: license.reportReceipt
     description: Report an install/export/reject receipt for a delivery attempt; accepted only when it correlates to a real
       platform delivery.
@@ -14230,6 +14235,10 @@ methods:
     errors:
       - SUCCESS
       - INVALID_ARGUMENT
+      - INTERNAL_ERROR
+      - LICENSE_IDENTITY_INVALID
+      - LICENSE_DEVICE_NOT_FOUND
+      - LICENSE_DEVICE_DISABLED
   - name: license.reconcile
     description: Pull-channel reconciliation on device online/reconnect; compares the held credential version pair against
       the ledger and answers in one of three forms.
@@ -14250,8 +14259,11 @@ methods:
     errors:
       - SUCCESS
       - INVALID_ARGUMENT
-      - NOT_FOUND
+      - INTERNAL_ERROR
+      - LICENSE_IDENTITY_INVALID
       - LICENSE_DEVICE_NOT_FOUND
+      - LICENSE_CREDENTIAL_STALE
+      - LICENSE_DEVICE_DISABLED
   - name: license.deliverCredential
     description: Push one signed credential artifact to the device over dual-key fallback addressing (deviceId first,
       identity fallback) with channel-side metadata; the device verifies, matches, and atomically installs it.
@@ -17590,10 +17602,14 @@ errors:
     status: draft
     severity: error
     retryable: false
-    message: License registration identity adoption failed — the dual-form patterns (unregistered identity_value
-      ^[0-9a-f]{128}$ or platform-assigned deviceId ^axldev_[0-9a-f]{32}$) both fail to match, or the identity_value is
-      already mapped to another subject; terminal error, the device must rebuild its local identity before retrying.
-      Used by the license business domain.
+    message: License identity could not be adopted. Cases and device handling — (a) the self-reported value matches neither
+      the identity_value pattern ^[0-9a-f]{128}$ nor the deviceId pattern ^axldev_[0-9a-f]{32}$, which is terminal, so
+      the device rebuilds the local identity and retries; (b) the self-reported deviceId is unknown to the platform, so
+      the device drops the stored deviceId reference and re-registers via the identity_value, keeping the local
+      identity; (c) on reconcile or reportReceipt the request deviceId and the connection identity do not resolve to the
+      same device subject, so the device re-runs registerIdentity to obtain the deviceId, keeping the local identity and
+      the installed credential; (d) the identity_value is already mapped to a non-device subject or the deviceId is
+      already taken by a non-device subject, a platform-side data error. Used by the license business domain.
   - name: LICENSE_DEVICE_NOT_FOUND
     code: 28674
     category: vendor
@@ -17609,8 +17625,20 @@ errors:
     status: draft
     severity: error
     retryable: false
-    message: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Used
-      by the license business domain.
+    message: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Also
+      returned by license.reconcile when the device-reported version is ahead of the ledger — the device keeps its
+      current credential and waits, and the platform does not deliver in this state. Used by the license business
+      domain.
+  - name: LICENSE_DEVICE_DISABLED
+    code: 28676
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: warning
+    retryable: true
+    message: The device subject is disabled by the platform, which is a recoverable state — the device keeps its local
+      identity, registration reference, and installed credential, retries with backoff, and regains access once the
+      platform re-enables the device. Used by the license business domain.
 capabilities:
   - name: protocol.payload.control
     description: Device supports CONTROL payload.

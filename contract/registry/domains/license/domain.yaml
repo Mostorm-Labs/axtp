@@ -14,7 +14,7 @@ methods:
     response_schema: RegisterIdentityResult
     recommended_encoding: [json]
     capabilities: [license.registration]
-    errors: [SUCCESS, INVALID_ARGUMENT, UNAVAILABLE, LICENSE_IDENTITY_INVALID]
+    errors: [SUCCESS, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_DISABLED]
 
   - id: 0x1902
     name: license.reportReceipt
@@ -28,7 +28,7 @@ methods:
     response_schema: ReportReceiptResult
     recommended_encoding: [json]
     capabilities: [license.credentialDelivery]
-    errors: [SUCCESS, INVALID_ARGUMENT]
+    errors: [SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_DISABLED]
 
   - id: 0x1903
     name: license.reconcile
@@ -42,7 +42,7 @@ methods:
     response_schema: ReconcileResult
     recommended_encoding: [json]
     capabilities: [license.reconciliation]
-    errors: [SUCCESS, INVALID_ARGUMENT, NOT_FOUND, LICENSE_DEVICE_NOT_FOUND]
+    errors: [SUCCESS, INVALID_ARGUMENT, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_CREDENTIAL_STALE, LICENSE_DEVICE_DISABLED]
 
   - id: 0x1904
     name: license.deliverCredential
@@ -104,7 +104,7 @@ types:
         type: string
         required: true
         max_length: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); cross-validated against the connection identity.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity.
       - id: 0x02
         name: credentialId
         type: string
@@ -149,7 +149,7 @@ types:
         type: string
         required: true
         max_length: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); filled with the current self-reported value also when the platform addresses via the identity fallback.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity.
       - id: 0x02
         name: version
         type: LicenseVersionPair
@@ -187,7 +187,7 @@ types:
         type: string
         required: true
         max_length: 40
-        description: Connection addressing key current self-reported value (registered form, axldev_ prefix); the same string as the connection addressing key, also under the platform identity-fallback addressing.
+        description: Platform-assigned device identifier (^axldev_[0-9a-f]{32}$), filled with the same value regardless of which key currently addresses the connection. The platform cross-validates that it resolves to the same device subject as the connection's self-reported identity.
 
   ResolveCredentialResult:
     kind: object
@@ -230,7 +230,7 @@ types:
         name: accepted
         type: bool
         required: true
-        description: True after signature verification, identity matching, and atomic install succeed.
+        description: True after signature verification, identity matching, and atomic install succeed; a credential whose version equals the held version is installed again and accepted (idempotent reinstall), and only a strictly lower version is rejected.
       - id: 0x02
         name: errorCode
         type: string
