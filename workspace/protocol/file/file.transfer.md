@@ -543,6 +543,55 @@ Capability name: `file.transfer`。
 | `capability` | string | yes | fixed `file.transfer` | none | capability 名称。 |
 | `supportedTargets` | string[] | no | target id array | omitted | 支持的对象、通道、端口、组件或 scope。 |
 
+## VM33Pro USB Bulk 字段补充
+
+[REVIEW-DRAFT] VM33Pro 分支使用以下新增字段连接现有传输 RPC 与 AXTP Core STREAM。示例遵循 [协议草案约定](../draft-conventions.md)。
+
+| Schema | 新增字段 | 说明 |
+|---|---|---|
+| BeginTransferParams / ResumeTransferParams | `direction: string`, `path: string`, `objectKind: string` | `upload` 或 `download`。路径与 file.storage 一致。`objectKind` 默认 `file`，目录上传使用 `directory`。 |
+| BeginTransferParams / ResumeTransferParams | `transferKey: string`, `size: uint64` | 普通文件上传要求 32 位十六进制字符（16 字节）和总大小。相同 key 必须对应相同路径、大小和内容。 |
+| BeginTransferParams / ResumeTransferParams | `offset: uint64`, `length: uint64`, `expectedSize: uint64`, `expectedMtimeNs: uint64` | 下载范围，默认偏移 0。默认窗口模式最多 262144 字节，适合预览。连续模式省略 length 时发送到文件末尾。已有文件版本时同时传两个 expected 字段。 |
+| BeginTransferParams / ResumeTransferParams | `continuous: boolean` | 可选，仅下载使用。true 建立连续下载 STREAM，false 或省略时保留窗口模式。 |
+| BeginTransferResult / ResumeTransferResult | `continuous: boolean` | 连续下载被接受时必须返回 true。 |
+| BeginTransferResult / ResumeTransferResult | `transferId: uint32`, `streamId: uint32`, `offset: uint64`, `length: uint64`, `size: uint64`, `mtimeNs: uint64` | 传输与 stream 在当前会话内绑定。上传 offset 为暂存文件当前长度，下载 offset/length 标识本窗口。目录长度为 0。 |
+| EndTransferParams / CancelTransferParams / GetTransferStateParams | `transferId: uint32` | VM33Pro 要求使用当前传输 ID。 |
+| GetTransferStateResult.state | `transferId: uint32`, `direction: string`, `status: string`, `offset: uint64`, `size: uint64`, `transferError: uint16` | 状态为 `active`、`complete`、`canceled` 或 `failed`。offset 可用于确认已写入的位置。失败时以 transferError 表示原因。 |
+
+文件数据使用 AXTP STREAM 的 `streamId`、`seqId` 和 `cursor`，其中 `seqId` 从 0 递增，`cursor` 是文件字节偏移。每个 STREAM 帧使用现有 AXTP CRC。下载先返回 RPC 响应，再按顺序发送接受范围内的 STREAM。连续下载只创建一次传输，所有帧沿用同一个 streamId，seqId 从 0 递增，cursor 为本帧数据起始处的文件字节偏移。设备分批读取文件，直到发送完响应 length 指定的字节数。窗口和连续下载都在发送完该范围后自动完成，无须调用 end。若设备在响应后读失败，使用相同 transferId 发送状态为 failed 的 file.transferStateChanged 并停止发送。客户端已接收的数据可用于续传，重新连接后从已保存的 offset 发起新的连续下载。客户端也可从稍早的 offset 开始，在同一个 STREAM 中核对本地已有的重叠字节后再续写。当前 USB 实现可通过关闭连接中止正在发送的下载，设备在链路失败或 Bulk 发送超时后释放会话。上传先写暂存文件，end 校验长度并发布，目标已存在时报错。取消、关闭会话或拔线保留暂存文件以供同一 transferKey 恢复。目录上传通过 begin 和 end 创建目录，不发送 STREAM。
+
+### d block 示例
+
+request:
+
+```json
+{"id":2,"method":"file.beginTransfer","params":{"direction":"download","path":"recordings/clip.mp4","offset":"4096","length":"8192"}}
+```
+
+success:
+
+```json
+{"id":2,"status":{"ok":true,"code":0},"result":{"accepted":true,"transferId":1,"streamId":1,"offset":"4096","length":"8192","size":"182400","mtimeNs":"1781520000000000000"}}
+```
+
+### VM33Pro USB Bulk 承载
+
+[REVIEW-DRAFT] VM33 Pro 的 Vendor Bulk IN/OUT 承载 AXTP Standard Frame。发送端将 12 字节 header、payload 和 2 字节 CRC 作为一个连续缓冲区，一帧一次提交给 Bulk 传输层。USB 控制器可按端点包长拆成多个 USB 数据包。接收端缓存实际收到的字节，按 header 长度提取完整帧并校验 CRC。设备端不足 16384 字节且长度为端点最大包长整数倍的 Bulk IN 帧，用零长度包结束本次 USB 传输。CONTROL OPEN 协商 512–16384 字节整帧上限、JSON RPC 和 ACK NONE。每个 STREAM 数据块使用一帧。RPC 可以按 Standard Frame 进行分片，控制帧使用一帧。
+
+### 连续下载示例
+
+客户端只发一次 begin，省略 length 时下载到 EOF。
+
+```json
+{"id":3,"method":"file.beginTransfer","params":{"direction":"download","path":"recordings/clip.mp4","continuous":true,"offset":"4096"}}
+```
+
+设备先返回范围和 STREAM 标识，再连续发送该范围。
+
+```json
+{"id":3,"status":{"ok":true,"code":0},"result":{"accepted":true,"continuous":true,"transferId":2,"streamId":2,"offset":"4096","length":"178304","size":"182400","mtimeNs":"1781520000000000000"}}
+```
+
 ## 6. 字段 / Schemas
 
 ### 6.1 Schema 层级速览

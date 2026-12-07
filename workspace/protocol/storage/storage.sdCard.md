@@ -427,6 +427,24 @@ Capability name: `storage.sdCard`。
 | `capability` | string | yes | fixed `storage.sdCard` | none | capability 名称。 |
 | `supportedTargets` | string[] | no | target id array | omitted | 支持的对象、通道、端口、组件或 scope。 |
 
+## VM33Pro USB Bulk 字段补充
+
+[REVIEW-DRAFT] `storage.getSdCardConfig` 的 `state` 增加 `totalBytes: uint64`，表示 SD 卡文件系统总容量。VM33Pro 使用 `status=mounted` 或 `status=unavailable`，已挂载时同时返回 `usedBytes` 和 `availableBytes`。所有容量字段可使用十进制字符串。VM33Pro 在接入格式化回调时返回 `formatSupported=true` 和 `supportedFileSystems=["exfat"]`。
+
+### `storage.formatSdCard`
+
+[REVIEW-DRAFT] VM33Pro USB Bulk JSON RPC。设备对当前挂载的 SD 卡文件系统重新格式化为 exFAT，并在完成后重新挂载。保留分区表。命令会清除该文件系统内的文件。
+
+| Params 字段 | 类型 | 要求 | 说明 |
+|---|---|---|---|
+| `target` | string | 可选 | 缺省为 `sd-card-1`，`default` 为同一目标。 |
+| `confirm` | bool | 必填 | 必须为 `true`，表示确认清除。 |
+| `formatKey` | string | 必填 | 客户端为本次操作生成的 32 位十六进制字符串，重发同一操作时复用。 |
+
+提交成功返回 `accepted: true` 和 `state`。`state.target` 固定为 `sd-card-1`，`state.formatState` 为 `idle`、`running`、`complete` 或 `failed`。失败时 `state.formatError` 为数字形式的 AXTP 错误码。USB 断开后后台作业可继续，重连后可用 `storage.getSdCardConfig` 轮询该状态。运行时 `state.status="formatting"`，暂不返回容量字段。设备进程仅保留最近一次已受理作业的状态和 `formatKey`，重复提交同一个已保留的键会返回同一作业状态。
+
+提交时正在录像、录像收尾、文件传输或另一次格式化会返回 `BUSY`。未挂载卡返回 `UNAVAILABLE`，参数不合法返回 `INVALID_ARGUMENT`。格式化期间文件操作返回 `BUSY`。
+
 ## 6. 字段 / Schemas
 
 ### 6.1 Schema 层级速览
