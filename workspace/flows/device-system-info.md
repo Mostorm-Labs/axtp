@@ -91,7 +91,7 @@ Flow 文档不负责：
 | system online | 系统处于可服务状态。 | query / event；`system.getState` 和 `system.stateChanged` draft。 |
 | runtime abnormal | MCU、runtime service、controller 或 service 处于异常状态。 | precondition / action；`system.recoverRuntimeState` draft。 |
 | rebooting / shutting_down | lifecycle 动作已接受，连接可能断开。 | event / reconnect fallback；`system.lifecycleStateChanged` draft。 |
-| reboot_scheduled / shutdown_scheduled | 设备本地存在计划重启或计划关机任务。 | query / event；typed schedule get/set/cancel draft。 |
+| reboot_scheduled / shutdown_scheduled | 设备本地存在计划重启或计划关机任务。 | query / event；typed schedule get/set 已采纳并生成，取消用 set 把 enabled 设为 false。 |
 | restoring_default_settings | 正在恢复当前版本默认配置。 | status / event；`system.getResetStatus`、`system.resetStatusChanged` draft。 |
 | restoring_factory_settings | 正在恢复出厂基线，可能清除数据或回退软件版本。 | status / event / reconnect fallback；`system.resetStatusChanged` draft。 |
 | reconnect_required | lifecycle/reset/restore 导致连接断开或凭据变化。 | fallback；App 重新握手并读取 `device.getInfo`、`system.getState`、`system.getResetStatus`。 |
@@ -107,7 +107,7 @@ Flow 文档不负责：
 | Assumption | system 运行时状态拆成 `system.state`、`system.lifecycle`、`system.reset`，分别表达通用运行指标/状态变化、生命周期控制、恢复默认/恢复出厂。 | `[REVIEW-OK]` |
 | Assumption | 不保留 `system.health`；健康状态、告警和故障等级由业务端基于 `system.stateChanged` 自行实现。 | `[REVIEW-OK]` |
 | Assumption | “断开设备的电源”不再作为独立协议动作；软件关机/下电由 `system.shutdown` 覆盖，外部 PDU/继电器硬断电不属于本设备 AXTP 软件协议。 | `[REVIEW-OK]` |
-| Assumption | 计划重启和计划关机分别使用 typed schedule get/set/cancel，不保留总括 lifecycle schedules 接口。 | `[REVIEW-OK]` |
+| Assumption | 计划重启和计划关机各一条计划，分别使用 typed schedule get/set（已采纳并生成）；cancel 未采纳，用 set 把 enabled 设为 false 代替，不保留总括 lifecycle schedules 接口。 | `[REVIEW-OK]` |
 | Assumption | 重置设备状态是运行时恢复动作，使用 `system.recoverRuntimeState`；不代表恢复默认配置、恢复出厂或首次初始化。 | `[REVIEW-DRAFT]` |
 | Assumption | 重置设备为出厂设置状态是设备级 factory settings restore，使用 `system.restoreFactorySettings`；默认应保留硬件身份字段，具体清除范围需确认。 | `[REVIEW-DRAFT]` |
 | Non-goal | 本 flow 不是最终协议事实源；协议细节进入 `workspace/protocol/**` 草案，registry YAML、Protocol IR 和 generated 文件不在本阶段修改。 | `[REVIEW-OK]` |
@@ -129,7 +129,7 @@ Flow 文档不负责：
 | 获取 CPU、内存、在线、uptime 等通用运行状态 | draft | `system.state`; `system.getState` | `workspace/protocol/system/system.state.md` | 草案已覆盖；确认 P0 sections 和采样/节流策略。 |
 | 重置设备运行状态以恢复异常 | draft | `system.state`; `system.recoverRuntimeState` | `workspace/protocol/system/system.state.md` | 草案已覆盖；确认 scope / componentId / 权限。 |
 | 监听运行时状态变化 | draft | `system.stateChanged` | `workspace/protocol/system/system.state.md` | 草案已覆盖；业务端自行计算健康/告警/fault。 |
-| 关机、立即重启、计划重启和计划关机控制 | draft | `system.lifecycle` | `workspace/protocol/system/system.lifecycle.md` | 草案已覆盖 typed action/schedule；确认冲突、取消、周期性策略。 |
+| 关机、立即重启、计划重启和计划关机控制 | draft（部分采纳） | `system.lifecycle` | `workspace/protocol/system/system.lifecycle.md` | 定时计划的 get/set 已采纳并生成；reboot、shutdown 动作和 getLifecycleState 仍是草案。 |
 | 设备恢复默认配置或出厂设置 | draft | `system.reset` | `workspace/protocol/system/system.reset.md` | 草案已覆盖；确认 preserve/scope、factory baseline、软件版本回退范围。 |
 | 首次初始化/初始化向导 | draft | `system.initialization` | `workspace/protocol/system/system.initialization.md` | 不混入 factory settings restore；初始化向导另走 `system.initialization`。 |
 | 系统时间 | draft | `system.time` | `workspace/protocol/system/system.time.md` | 本 flow 不展开；时间配置另走专门 flow/draft。 |
@@ -189,11 +189,11 @@ sequenceDiagram
 
     opt User triggers lifecycle control
         User->>App: Reboot / shutdown / schedule reboot / schedule shutdown
-        App->>Device: system.lifecycle method (draft)
+        App->>Device: system schedule get/set (generated); reboot/shutdown action (draft)
         Device->>Life: Validate permission and apply/schedule
         Life-->>Device: Accepted / schedule state
         Device-->>App: lifecycle result
-        Device-->>App: system.lifecycleStateChanged (draft)
+        Device-->>App: system.lifecycleStateChanged (generated)
     end
 
     opt User recovers runtime state
@@ -230,12 +230,12 @@ sequenceDiagram
 | 9 | App / Device | 查询通用系统运行状态。 | `system.state` supported。 | `system.getState` | sections, includeRecoveryCapabilities | UI 展示 CPU、内存、uptime、online、runtime 状态。 | draft | 旧 `device.state` 方向迁移到 `system.state`。 |
 | 10 | Device / App | 同步系统状态变化。 | event supported or polling fallback。 | `system.stateChanged` | changedFields, state, reason | UI 局部刷新；业务端自行判定健康/告警/fault。 | draft | 事件丢失时调用 `system.getState` 校准。 |
 | 11 | User / App / Device | 执行立即重启。 | `system.lifecycle` supported；权限和确认满足。 | `system.reboot` | reason, delay, force, confirmation token | 设备进入 rebooting，可能断连。 | draft | `PERMISSION_DENIED`、`BUSY`、`INVALID_STATE`。 |
-| 12 | App / Device | 查询当前计划重启。 | schedule capability supported。 | `system.getRebootSchedule` | selector/version | 返回 reboot schedule list、nextRunAt、version。 | draft | 不支持时隐藏相关 UI；读取失败时禁止覆盖未知计划。 |
-| 13 | User / App / Device | 创建或更新计划重启。 | schedule capability supported；时间合法。 | `system.setRebootSchedule` | schedule, timezone, reason, expectedVersion, confirmation token | 保存计划并返回 scheduleId / nextRunAt / version。 | draft | 时间无效或版本冲突时返回 typed error。 |
-| 14 | User / App / Device | 取消计划重启。 | schedule exists。 | `system.cancelRebootSchedule` | scheduleId, reason, expectedVersion | 取消计划并返回新版本。 | draft | 找不到计划返回 `NOT_FOUND`；版本冲突需重新读取。 |
-| 15 | App / Device | 查询当前计划关机。 | shutdown schedule supported。 | `system.getShutdownSchedule` | selector/version | 返回 shutdown schedule list、nextRunAt、version。 | draft | 不支持时隐藏相关 UI。 |
-| 16 | User / App / Device | 创建或更新计划关机。 | shutdown schedule supported；时间合法。 | `system.setShutdownSchedule` | schedule, timezone, reason, expectedVersion, confirmation token | 保存 planned graceful shutdown 计划。 | draft | 与已有 lifecycle 计划冲突时返回 `BUSY` 或冲突错误。 |
-| 17 | User / App / Device | 取消计划关机。 | schedule exists。 | `system.cancelShutdownSchedule` | scheduleId, reason, expectedVersion | 取消计划并返回新版本。 | draft | 找不到计划返回 `NOT_FOUND`。 |
+| 12 | App / Device | 查询当前计划重启。 | schedule capability supported。 | `system.getRebootSchedule` | 请求参数为空 | 返回一条 reboot schedule（enabled、triggerType、trigger）；未配置过时返回出厂默认计划。 | generated | 不支持时隐藏相关 UI；读取失败时禁止覆盖未知计划。 |
+| 13 | User / App / Device | 创建或更新计划重启。 | schedule capability supported；时间合法。 | `system.setRebootSchedule` | schedule（enabled、triggerType、trigger） | 全量替换保存并返回保存后的计划。 | generated | time 或 days 非法返回 `INVALID_ARGUMENT`；与已启用的关机计划落在同一时刻返回 `INVALID_STATE`。 |
+| 14 | User / App / Device | 取消计划重启。 | schedule exists。 | `system.cancelRebootSchedule`（未采纳） | 未采纳：用 `system.setRebootSchedule` 把 enabled 设为 false 代替 | 停用该条计划，等同一次全量替换。 | 未采纳 | cancel 方法不进入协议；停用后计划保留但不再触发。 |
+| 15 | App / Device | 查询当前计划关机。 | shutdown schedule supported。 | `system.getShutdownSchedule` | 请求参数为空 | 返回一条 shutdown schedule（enabled、triggerType、trigger）；未配置过时返回出厂默认计划。 | generated | 不支持时隐藏相关 UI。 |
+| 16 | User / App / Device | 创建或更新计划关机。 | shutdown schedule supported；时间合法。 | `system.setShutdownSchedule` | schedule（enabled、triggerType、trigger） | 全量替换保存并返回保存后的计划。 | generated | time 或 days 非法返回 `INVALID_ARGUMENT`；与已启用的重启计划落在同一时刻返回 `INVALID_STATE`。 |
+| 17 | User / App / Device | 取消计划关机。 | schedule exists。 | `system.cancelShutdownSchedule`（未采纳） | 未采纳：用 `system.setShutdownSchedule` 把 enabled 设为 false 代替 | 停用该条计划，等同一次全量替换。 | 未采纳 | cancel 方法不进入协议；停用后计划保留但不再触发。 |
 | 18 | User / App / Device | 执行关机。 | 权限和确认满足。 | `system.shutdown` | reason, delay, force/confirmation | 设备进入 shutting_down，连接可能断开。 | draft | 权限不足或 busy 时返回 typed error。 |
 | 19 | User / App / Device | 恢复设备运行时异常状态。 | `system.state` recovery supported。 | `system.recoverRuntimeState` | scope, componentId, reason, force, confirmationToken | 设备接受或完成 runtime/MCU/controller/service 恢复。 | draft | 不支持 scope 返回 `NOT_SUPPORTED`；busy/权限错误按 typed error。 |
 | 20 | User / App / Device | 恢复默认配置。 | `system.reset` supported；危险操作确认满足。 | `system.restoreDefaultSettings` | scopes, preserve, reason, rebootAfterRestore, confirmationToken | 恢复当前版本默认配置，不改变软件版本。 | draft | scope 不支持、确认缺失、系统忙时返回 typed error。 |
@@ -249,7 +249,7 @@ sequenceDiagram
 | 主设备信息被重新读取 | session ready / reconnect / user refresh | no event for current `device.info` | none | 调用 `device.getInfo` 刷新。 | draft |
 | 子设备 attached/detached/online changed | USB/网络/级联关系变化 | child device changed event candidate | child id, relation, online, changedFields | 刷新列表或调用 `device.getChildInfo`。 | draft |
 | system runtime state changed | CPU/内存/online/runtime/recovery 状态变化 | `system.stateChanged` | changedFields, state, reason | 局部更新 UI；需要完整状态时调用 `system.getState`。 | draft |
-| reboot scheduled / shutdown scheduled | schedule set/cancel 成功或设备策略改变 | `system.lifecycleStateChanged` | lifecycle state, schedule summary, reason | 更新计划任务 UI；版本冲突时重新 get schedule。 | draft |
+| reboot scheduled / shutdown scheduled | schedule set 成功或设备策略改变 | `system.lifecycleStateChanged` | changedFields、source、reason、stateRevision 和计划快照（rebootSchedule / shutdownSchedule） | 更新计划任务 UI；以事件中的计划快照对账。 | generated |
 | rebooting / shutting_down | `system.reboot` / `system.shutdown` 被接受 | `system.lifecycleStateChanged` | actionId, lifecycleState, disconnectExpected | 显示过渡状态并进入重连等待。 | draft |
 | runtime recovery requested/completed | `system.recoverRuntimeState` 被接受或完成 | `system.stateChanged` | recovery scope, state, reason | 刷新状态；业务端自行判断异常是否解除。 | draft |
 | restore default/factory accepted/progress/completed | `system.restoreDefaultSettings` / `system.restoreFactorySettings` | `system.resetStatusChanged` | actionId, status, baseline, progress, disconnectExpected | 展示危险操作进度；断连后重连并调用 `system.getResetStatus`。 | draft |
@@ -278,7 +278,7 @@ sequenceDiagram
 | 子设备事件命名和 payload 未固化 | `device.childDevice` | child device changed event candidate | `draft-business-protocol` | `[REVIEW-ASK]` 事件是在线/离线变化，还是完整拓扑变化？ |
 | 完整 capability query 未 generated | `capability.registry` | supported methods/events/capabilities query | `draft-business-protocol` / adoption | `[REVIEW-ASK]` 动态能力查询是否 P0 必需，还是 generated registry + product profile 足够？ |
 | `system.state` P0 字段和采样策略需确认 | `system.state` | `system.getState`, `system.stateChanged`, `system.recoverRuntimeState` | `draft-business-protocol` / adoption | `[REVIEW-ASK]` CPU、内存、online、uptime、load、runtime/recovery 哪些是 P0？ |
-| `system.lifecycle` schedule 策略需确认 | `system.lifecycle` | reboot/shutdown action and typed schedule methods/events | `draft-business-protocol` / adoption | `[REVIEW-ASK]` 一次性/周期性计划、多个计划并存、取消和覆盖策略如何定义？ |
+| `system.lifecycle` schedule 策略 | `system.lifecycle` | reboot/shutdown action and typed schedule methods/events | `draft-business-protocol` / adoption | `[REVIEW-RESOLVED]` 每种动作一条计划，不并存多个；按星期循环；set 全量替换；取消用 set 把 enabled 设为 false；冲突时设置时拒绝。单次计划留待后续扩展。 |
 | `system.reset` preserve/scope/baseline 需确认 | `system.reset` | capabilities/status/restoreDefault/restoreFactory/statusChanged | `draft-business-protocol` / adoption | `[REVIEW-ASK]` factory restore 会清除哪些数据，哪些软件组件可回退？ |
 | `system.health` 不进入协议 | `system.state` event only | `system.stateChanged` | no action | `[REVIEW-OK]` 设备只上报状态变化，业务端自行判定健康/告警。 |
 | power-off 与 shutdown 重复 | `system.lifecycle` | `system.shutdown` | no new protocol | `[REVIEW-OK]` 不新增独立 power-off/power-schedule。 |
@@ -439,8 +439,8 @@ Rules:
 | happy path: system state read | `system.state` supported | App calls `system.getState` | Result returns CPU/memory/uptime/online/runtime summary; business code may compute health locally. | `system.getState` |
 | event path: system state | System runtime state changes | Device emits `system.stateChanged` | App updates UI or calls `system.getState` to calibrate. | `system.stateChanged` |
 | happy path: reboot | Permission and confirmation are valid | App calls `system.reboot` | Device accepts action, enters rebooting, App waits for disconnect/reconnect. | `system.reboot`, `system.lifecycleStateChanged` |
-| happy path: reboot schedule | Existing schedules are readable | App calls get/set/cancel reboot schedule methods | Device stores, reports, or cancels typed reboot schedule with version/nextRunAt. | `system.getRebootSchedule`, `system.setRebootSchedule`, `system.cancelRebootSchedule` |
-| happy path: shutdown schedule | Existing schedules are readable | App calls get/set/cancel shutdown schedule methods | Device stores, reports, or cancels planned graceful shutdown schedule. | `system.getShutdownSchedule`, `system.setShutdownSchedule`, `system.cancelShutdownSchedule` |
+| happy path: reboot schedule | Existing schedules are readable | App calls get/set reboot schedule methods | Device stores and reports one typed reboot schedule (enabled/triggerType/trigger); set fully replaces it. | `system.getRebootSchedule`, `system.setRebootSchedule` |
+| happy path: shutdown schedule | Existing schedules are readable | App calls get/set shutdown schedule methods | Device stores and reports one typed shutdown schedule (enabled/triggerType/trigger); set fully replaces it. | `system.getShutdownSchedule`, `system.setShutdownSchedule` |
 | happy path: runtime recovery | Runtime/MCU/controller scope is supported | App calls `system.recoverRuntimeState` | Device accepts or completes recovery and emits/refetches system state. | `system.recoverRuntimeState`, `system.stateChanged` |
 | happy path: default restore | Reset capability says default restore is supported | App calls `system.restoreDefaultSettings` with confirmation | Current-version defaults are restored; software versions do not change. | `system.getResetCapabilities`, `system.restoreDefaultSettings`, `system.getResetStatus` |
 | happy path: factory restore | Reset capability says factory restore is supported | App calls `system.restoreFactorySettings` with confirmation | Device starts factory baseline restore; disconnect/reboot expected; App refetches reset status after reconnect. | `system.restoreFactorySettings`, `system.resetStatusChanged` |
@@ -474,7 +474,7 @@ Rules:
 | `device.getTopology` 是否进入 P1/P2，还是本轮只采纳 `getChildren` / `getChildInfo`？ | product / protocol | Product | REVIEW-ASK | 决定 P0/P1 范围。 |
 | `system.state` 首批字段有哪些？CPU、内存、在线、uptime、load 是否都是 P0？ | protocol / conformance | Product + runtime | REVIEW-ASK | 确认 P0 sections 和 conformance cases。 |
 | legacy 中原归 `device.power` / AutoPower 的字段是否另行定域为 telemetry/sensor/external power control，还是仅作为 adapter 私有能力处理？ | legacy / protocol | Migration + protocol | REVIEW-ASK | 在 legacy mapping 审核中分类。 |
-| reboot schedule 和 shutdown schedule 是否各自支持多个计划并存、周期性计划、覆盖已有计划和取消计划？ | product / firmware / conformance | Product + firmware | REVIEW-ASK | 在 `system.lifecycle` review 中定 schedule 模型。 |
+| reboot schedule 和 shutdown schedule 是否各自支持多个计划并存、周期性计划、覆盖已有计划和取消计划？ | product / firmware / conformance | Product + firmware | REVIEW-RESOLVED | 已定：每种动作一条计划，按星期循环，set 全量替换，取消用 set 把 enabled 设为 false（见 `system.lifecycle.md` 的定时计划通用规则）。 |
 | `system.recoverRuntimeState` 的 scope 首批有哪些？是否支持 `mcu`、`runtime`、`controller`、`service` 和 `componentId`？ | protocol / firmware | Runtime + firmware | REVIEW-ASK | 定义 P0 scope 和错误行为。 |
 | `system.restoreFactorySettings` 会清除哪些配置/数据？`deviceId`、SN、license、绑定关系和网络配置是否保留？ | product / firmware / security | Product + firmware + security | REVIEW-ASK | 在 `system.reset` capability 中声明 preserve/scope 策略。 |
 | factory baseline 如何定义？Launcher、runtime、业务应用和固件中哪些组件会回退到出厂初始版本？ | product / firmware / legacy | Product + firmware | REVIEW-ASK | 定义 factoryRestorableComponents 和版本回退策略。 |

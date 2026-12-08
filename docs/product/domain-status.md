@@ -37,7 +37,7 @@
 | sport | 2 | generated | 9 | P2 | `sport.eventDetection` 与 `sport.basketball` 已进入 generated；新增多设备 Goal/Shot 水印和事件视频片段窗口配置，后续按修订流程维护。 |
 | storage | 6 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |
 | stream | 2 | ASK | 12 | P0 data-plane plumbing | Phase 1 需要通用 STREAM open/data/close 语义支撑 audio/video；具体业务参数仍由 audio/video profile 定义。 |
-| system | 6 | ASK | 0 | P1 | 补产品/设备/legacy 确认，优先进入采纳批次。 |
+| system | 6 | ASK | 5 | P1 | `system.lifecycle` 定时计划的 4 个方法（get/set 重启与关机计划）已采纳生成，其余生命周期方法仍是草案；继续补产品/设备/legacy 确认。 |
 | video | 12 | ASK | 9 | P0 stream | `video.stream` 已进入 generated；后续按修订流程维护，并推进 framing/layout/encoder 等后续能力。 |
 
 ## 协议采纳/生成优先级

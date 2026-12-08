@@ -5,12 +5,12 @@ generated: true
 domain: software
 feature: software.config
 registry: ../../../../contract/registry/domains/software/domain.yaml
-lastReviewed: 2026-06-17
+lastReviewed: 2026-12-08
 ---
 
 # AXTP software.config 协议草案
 
-版本：v0.8（已采纳）
+版本：v0.9（已采纳）
 
 归属域：`software`（DomainId `0x17`）
 
@@ -31,6 +31,9 @@ Capability ID：`software.config`（capability `0x1701`）
 | `[REVIEW-RESOLVED]` | `displayName` 归属 | `device.info.md`（line 185）确认 `displayName` 本轮只读返回、不提供写入接口；flow 文档 §11 已 REVIEW-RESOLVED。两草案一致：写入在 `software.config`、只读在 `device.info`。 | 采纳前最终确认。 |
 
 ---
+
+**v0.9 变更说明（修订）：**
+经 `40-amend-adopted-protocol` 修订（见「采纳记录 (Adoption)」A.6）：`LauncherConfig` 追加可选字段 `kioskMode`（kiosk 模式开关，field id `0x03`），`SoftwareConfigCapability` 追加可选字段 `restartOnChangeFields`（field id `0x04`）。`kioskMode` 的存储值变化时（不论来自 `software.setConfig` 还是 `software.resetConfig`），设备先回成功响应、发 `software.configChanged`，再自行重启。§3.2/§3.3/§5/§6/§9 同步修订，新增 §9.7 旧指令映射（`GetGeneralConfig` / `SetGeneralConfig`）。追加两个可选字段，既有 ID / bitOffset / fieldId 不变；但 `resetConfig` 的重启语义变了，从「MUST NOT 触发设备重启」改成「恢复后的值改变了 `kioskMode` 才重启」，所以 `kioskMode` 为 `true` 时旧调用方调用 `software.resetConfig` 也会让设备重启；generated 产物由 Stage 50 重生成。
 
 **v0.8 变更说明（采纳）：**
 经 `adopt-protocol-draft` skill 采纳，machine 事实源落地为 `registry/domains/software/domain.yaml`（新增 software domain，DomainId `0x17`）。本草案冻结为正式提案，审核标记表第 1 行 `[REVIEW-DRAFT]` → `[REVIEW-ADOPTED]`，标题区补 DomainId/capabilityId，并新增「采纳记录 (Adoption)」节记录已分配正式 ID、错误码决策、Schema 名映射、限定采纳范围与后续约束。§0/§3.0/§4.0/§10 同步标注已采纳状态与 ID。
@@ -109,7 +112,7 @@ DomainId `0x17` = `software`（generator 三处 `domainByHighByte` 已补，`val
 | `NOT_SUPPORTED` | ✓ mvp | `0x0003` | getConfig / setConfig / resetConfig（target 不支持） |
 | `INVALID_ARGUMENT` | ✓ mvp | `0x000A` | getConfig / setConfig（字段值非法，如 `autoHideDelay ≤ 0`、`displayName` 空或超长） |
 | `PERMISSION_DENIED` | ✓ mvp | `0x0009` | setConfig / resetConfig（无权修改） |
-| `INVALID_STATE` | ✓ mvp | `0x0004` | setConfig / resetConfig（软件升级或恢复中） |
+| `INVALID_STATE` | ✓ mvp | `0x0004` | setConfig / resetConfig（软件升级或恢复中；`kioskMode` 重启频控超限被拒绝，被拒绝的请求不保存任何字段） |
 
 **未新增** software 业务错误码。draft §8 候选 Errors 表的 4 个码均已在 v0.5 确认为 common mvp 码（非候选），本次直接复用。software domain 的错误码段（`0x1700`-`0x17FF`）保持空。
 
@@ -130,6 +133,13 @@ DomainId `0x17` = `software`（generator 三处 `domainByHighByte` 已补，`val
 - 本草案已采纳部分（launcher target 的 method/event/schema/capability/错误码）的**语义变更**，必须走 `tooling/skills/40-amend-adopted-protocol/SKILL.md`，不得直接改 `registry/domains/software/domain.yaml` 而不更新草案。
 - 未采纳部分（`signagePlayer` / `agent` 配置字段）补充后，必须**先更新本草案**（补 §6.X schema 表、关闭对应 `[REVIEW-ASK]`），再走 `30-adopt-protocol-draft` re-adopt 增量事实到 `registry/domains/software/domain.yaml`。
 - `docs/generated/*`、`protocol/axtp.protocol.yaml`、`tooling/mcp/*` 等 generated 产物由 Stage 50（`tooling/skills/50-generate-axtp-protocol/SKILL.md`）重生成，**不得手改**。
+
+### A.6 2026-12-08 · kiosk 模式字段扩展（Stage 40 `40-amend-adopted-protocol` 修订）
+
+- **变更**：`LauncherConfig` 追加可选字段 `kioskMode`（field id `0x03`，bool，默认 `false`）；`SoftwareConfigCapability` 追加可选字段 `restartOnChangeFields`（field id `0x04`，string 数组，当前为 `kioskMode`）。`software.setConfig` 与 `software.resetConfig` 的描述补充值重启规则：改了需要重启才生效的字段（当前为 `LauncherConfig.kioskMode`）且存储值实际变化时，设备先回成功响应、发 `software.configChanged`，再自行重启；`resetConfig` 恢复默认本身不重启，仅当恢复后的值改变了 `kioskMode` 时才重启。草案同步修订：§3.2/§3.3 方法说明、§5 能力表、§6.0/§6.2/§6.8 schema、§9.4/§9.4b 重启表述、新增 §9.7 旧指令映射（`GetGeneralConfig` / `SetGeneralConfig`）。证据出处见 §9.7。
+- **理由**：数字标牌设备管理迁移（AXDP → AXTP）需要无损表达 kiosk 模式；平台侧 GeneralConfig 已有 `kioskMode` 事实（见 §9.7 证据出处），AXTP 此前无法表达。
+- **兼容性**：追加两个可选字段，既有 ID、bitOffset、fieldId 不变；但 `resetConfig` 的重启语义变了，从「MUST NOT 触发设备重启」改成「恢复后的值改变了 `kioskMode` 才重启」，所以 `kioskMode` 为 `true` 时旧调用方调用 `software.resetConfig` 也会让设备重启。旧调用方不传 `kioskMode` 的 `software.setConfig` 行为不变，值不变不重启。`resetMayRestartSoftware`（`0x03`）含义不变：仅指重启软件对象，非设备重启；设备重启语义由 `restartOnChangeFields` 表达。
+- **YAML target**：`contract/registry/domains/software/domain.yaml` 的 `LauncherConfig`、`SoftwareConfigCapability`、method `software.setConfig` / `software.resetConfig` 的 description、`SoftwareConfig` 及其 `config` 字段的 description。
 
 ---
 
@@ -301,6 +311,7 @@ success:
 | Params Schema | `SoftwareSetConfigParams` |
 | Result Schema | 标准成功响应（无 result body） |
 | 事件触发 | 配置实际变化后触发 `software.configChanged`。 |
+| 重启行为 | 仅当本次设置改变了需要重启才生效的字段（当前为 `LauncherConfig.kioskMode`，见 §6.2）且值实际变化时，设备在回完成功响应、发出 `software.configChanged` 之后自行重启；值不变不重启。 |
 | 幂等性 | 否（写入操作） |
 | 常见错误 | `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `PERMISSION_DENIED` |
 
@@ -427,7 +438,7 @@ error（feature-specific，见 §3.2.5）:
 | `NOT_SUPPORTED` | common | target 不支持。 |
 | `INVALID_ARGUMENT` | common | config 字段值非法。feature-specific 示例（op=8）见 §3.2.3：`autoHideDelay ≤ 0` 返回 `code: 10` + `details.field: "config.appearance.autoHideDelay"` + `details.reason: "must_be_positive"`，设备配置保持不变。 |
 | `PERMISSION_DENIED` | common | 无权修改配置。 |
-| `INVALID_STATE` | common | 软件正在升级或恢复中。feature-specific 示例（op=8）见 §3.2.3：返回 `code: 4` + `details.reason: "software_updating"`，配置修改需等待更新完成。 |
+| `INVALID_STATE` | common | 软件正在升级或恢复中。feature-specific 示例（op=8）见 §3.2.3：返回 `code: 4` + `details.reason: "software_updating"`，配置修改需等待更新完成。`kioskMode` 重启频控超限时同样返回 `INVALID_STATE`，被拒绝的请求不保存任何字段（见 §3.2.6 / §6.2）。 |
 
 #### 3.2.6 规则
 
@@ -436,17 +447,19 @@ error（feature-specific，见 §3.2.5）:
 - 失败响应 MUST NOT 携带业务 `result`。
 - 配置实际变化后 SHOULD 触发 `software.configChanged`（op=6）；配置未变化时 MAY 成功返回且 MAY 不触发事件（no-op）。
 - `config` 使用 partial update 语义：未出现的字段保持不变，`config` 对象本身不支持 `null`。
+- 需重启才生效的字段（当前为 `kioskMode`，见 §6.2）：值实际变化时设备 MUST 先回成功响应（op=8）、发出 `software.configChanged`（op=6，带 `changedFields` 时含 `kioskMode`），再自行重启生效；调用方 MUST 在重连后用 `software.getConfig` 确认，MUST NOT 依赖连接保持。值不变不重启；存储值在设备重启后保持，启动时应用已存储的值不算值变化，不会引起再次重启。设备 SHOULD 对该字段引起的重启做频控（最小间隔由产品定义），超限时返回 `INVALID_STATE`，被拒绝的请求不保存任何字段。不支持 kiosk 模式的设备设置该字段时返回 `NOT_SUPPORTED`，该请求的所有字段都不保存，并在所有结果中省略该字段。
 - 草案阶段不得分配正式 methodId、bitOffset 或 fieldId。
 
 ### 3.3 `software.resetConfig`
 
 | 项 | 内容 |
 |---|---|
-| 目的 | 恢复指定软件对象的默认配置。注意：`software.resetConfig` 仅恢复指定软件对象的运行配置到当前版本默认值，不影响其他软件对象、系统配置或设备身份，不会触发设备重启。系统级恢复出厂使用 `system.restoreFactorySettings`。 |
+| 目的 | 恢复指定软件对象的默认配置。注意：`software.resetConfig` 仅恢复指定软件对象的运行配置到当前版本默认值，不影响其他软件对象、系统配置或设备身份；恢复默认本身不触发设备重启，但恢复后的值改变了 `kioskMode` 时，设备同样在回完成功响应、发出 `software.configChanged` 之后自行重启（见 §6.2）。系统级恢复出厂使用 `system.restoreFactorySettings`。 |
 | 调用类型 | command（request_response） |
 | Params Schema | `SoftwareResetConfigParams` |
 | Result Schema | `SoftwareConfig` |
 | 事件触发 | 配置实际变化后触发 `software.configChanged`。 |
+| 重启行为 | 恢复默认本身不重启设备；仅当恢复后的值改变了 `kioskMode`（值实际变化）时，设备在回完成功响应、发出 `software.configChanged` 之后自行重启，规则与 `setConfig` 一致（见 §6.2）。 |
 | 幂等性 | 是（重复调用结果一致） |
 | 常见错误 | `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_STATE` |
 
@@ -476,7 +489,7 @@ request:
 }
 ```
 
-读法：仅恢复指定 target 的运行配置到当前版本默认值，不影响其他软件对象、系统配置或设备身份，不触发设备重启（系统级出厂恢复使用 `system.restoreFactorySettings`，见 §9.4）。
+读法：仅恢复指定 target 的运行配置到当前版本默认值，不影响其他软件对象、系统配置或设备身份；恢复默认本身不重启设备，恢复后的值改变了 `kioskMode` 时设备才会自行重启（系统级出厂恢复使用 `system.restoreFactorySettings`，见 §9.4）。
 
 success:
 
@@ -515,7 +528,7 @@ success:
 |---|---|---|
 | `NOT_SUPPORTED` | common | target 不支持。 |
 | `PERMISSION_DENIED` | common | 无权重置配置。示例（op=8）：`code: 9`，`details.field: "target"`，操作者对指定 target 无重置权限。 |
-| `INVALID_STATE` | common | 软件正在升级或恢复中（`code: 4`，同 setConfig §3.2.3）。 |
+| `INVALID_STATE` | common | 软件正在升级或恢复中（`code: 4`，同 setConfig §3.2.3）；或 `kioskMode` 重启频控超限被拒绝，被拒绝的请求不保存任何字段（见 §3.2.6 / §6.2）。 |
 
 #### 3.3.6 规则
 
@@ -523,7 +536,7 @@ success:
 - Success / Error Response MUST 使用 `op=8`，并回显 Request 的 `d.id`。
 - 失败响应 MUST NOT 携带业务 `result`。
 - 配置实际变化后 SHOULD 触发 `software.configChanged`（op=6），`reason` 为 `restore_default`；已是默认配置时 MAY 成功返回且 MAY 不触发事件。
-- `software.resetConfig` 仅恢复指定 target 运行配置，MUST NOT 触发设备重启；系统级出厂恢复走 `system.restoreFactorySettings`（见 §9.4）。
+- `software.resetConfig` 仅恢复指定 target 运行配置；恢复默认本身不触发设备重启，恢复后的值改变了 `kioskMode` 时设备 MUST 先回成功响应、发出 `software.configChanged` 再自行重启（规则见 §6.2）；系统级出厂恢复走 `system.restoreFactorySettings`（见 §9.4）。
 - 草案阶段不得分配正式 methodId、bitOffset 或 fieldId。
 
 ---
@@ -613,6 +626,7 @@ Capability name: `software.config`。
 | `supportedTargets` | string[] | yes | `"launcher"`, `"signagePlayer"`, `"agent"` | 支持配置的软件对象。 `[REVIEW-ASK]` |
 | `supportsReset` | boolean | no | `true` / `false` | 是否支持恢复默认配置。 |
 | `resetMayRestartSoftware` | boolean | no | `true` / `false` | 恢复是否可能重启该软件对象（非设备重启）。系统级恢复出厂使用 `system.restoreFactorySettings`。 |
+| `restartOnChangeFields` | string[] | no | LauncherConfig 字段名，当前为 `kioskMode` | 存储值实际变化后设备自行重启（先回成功响应和 `software.configChanged` 再重启）的 LauncherConfig 字段名列表；变化无论来自 `software.setConfig` 还是 `software.resetConfig`。当前为 `kioskMode`。未列出 `kioskMode` 的设备不支持 kiosk 模式。 |
 
 ---
 
@@ -636,11 +650,16 @@ Capability name: `software.config`。
       │                panelLayout: string
       │                autoHidePanel: boolean
       │                autoHideDelay: uint32
+      │    kioskMode: boolean
       └─ target: "signagePlayer" / "agent"  ← [REVIEW-ASK] 待补充
 
 事件 Payload
   SoftwareConfigChangedEvent
     target + config + changedFields + reason
+
+Capability
+  SoftwareConfigCapability
+    supportedTargets + supportsReset + resetMayRestartSoftware + restartOnChangeFields
 ```
 
 阅读规则：
@@ -648,6 +667,7 @@ Capability name: `software.config`。
 - `config` 当前 `target=launcher` 时为 `LauncherConfig` 结构（见 §6.2）；未来扩展其他 target（signagePlayer、agent）时再演进。
 - `displayName` 在 `software.config` 中提供写入路径；`device.info` 的 `product.displayName` 为只读返回同值（跨 capability 同步）。
 - `appearance` 是 `config` 的子对象，包含面板布局和自动隐藏配置。Legacy 使用 flat 结构（三个字段为顶层），AXTP 使用嵌套结构。
+- `kioskMode` 是需要重启才生效的开关字段：存储值实际变化（无论 set 还是 reset）时设备先回成功响应、发 `software.configChanged` 再自行重启（详见 §6.2）；设备用 `SoftwareConfigCapability.restartOnChangeFields`（见 §6.8）声明这类字段。
 - `SoftwareConfig` 同时用于 `software.getConfig` / `software.resetConfig` 的 Result 和 `software.configChanged` 事件 Payload。
 
 ### 6.1 `SoftwareConfig`
@@ -665,6 +685,7 @@ Capability name: `software.config`。
 |---|---|---:|---|---|---|
 | `displayName` | string | no | non-empty, max 64 chars `[REVIEW-ASK]` | omitted（使用设备出厂名称） | 用户可见的设备显示名称。设置后覆盖 `device.info` 返回的 `product.displayName`。归属已确认：写入路径在 `software.config`，`device.info`（line 185）只读返回同值（采纳前最终确认）。 |
 | `appearance` | object | no | 见 6.3 | omitted（使用设备默认值） | 外观配置。 |
+| `kioskMode` | boolean | no | `true` / `false` | `false` | Kiosk 模式开关。启用后 launcher 占据前台，开始菜单、桌面图标等桌面 UI 元素被隐藏；停用后恢复普通桌面。存储值 MUST 在设备重启后保持。存储值实际变化时——无论来自 `software.setConfig` 还是 `software.resetConfig`——设备应用变更并自行重启生效：MUST 先回成功响应、发出 `software.configChanged`（带 `changedFields` 时含 `kioskMode`）再重启；调用方 MUST 在重连后用 `software.getConfig` 确认，MUST NOT 依赖连接保持。值不变不重启；启动时应用已存储的值不算值变化，不会引起再次重启。设备 SHOULD 对该字段引起的重启做频控（最小间隔由产品定义），超限时返回 `INVALID_STATE`，被拒绝的请求不保存任何字段。修改该字段要求调用方具有配置 launcher 的权限，否则 `PERMISSION_DENIED`。不支持 kiosk 模式的设备对设置该字段的请求返回 `NOT_SUPPORTED`（该请求的所有字段都不保存），并在所有结果中省略该字段。 |
 
 `[REVIEW-ASK]` 其他 target（`signagePlayer`, `agent`）的配置字段待产品和设备确认后补充。
 
@@ -674,6 +695,7 @@ Capability name: `software.config`。
 > - `displayName: "" (empty)` — 返回 `INVALID_ARGUMENT`。不允许设为空字符串。
 > - `appearance: omitted` — 保持当前外观配置不变。
 > - `appearance` 对象不支持 `null`。如需恢复默认外观，使用 `software.resetConfig`。
+> - `kioskMode: omitted` — set 保持当前值不变；get/reset 返回默认值 `false`（设备不支持 kiosk 模式时省略该字段）。
 > - `setConfig` 中 `config` 对象不包含任何字段时为 no-op（成功但不产生变化，不触发事件）。
 
 ### 6.3 `LauncherAppearance`
@@ -698,7 +720,7 @@ Capability name: `software.config`。
 >
 > - `displayName: omitted` — 保持当前值不变。`getConfig` 永远返回当前有效值（用户自定义名或设备出厂名）。
 > - `appearance: omitted` — 保持当前外观配置不变。
-> - `software.resetConfig` 恢复所有 launcher 配置到出厂默认值，包括 `displayName` 恢复为设备出厂名称、`appearance` 恢复为默认值（`panelLayout: "sidebar"`、`autoHidePanel: false`、`autoHideDelay: 5`）。`[REVIEW-ASK]` resetConfig 是否也重置 `displayName`。
+> - `software.resetConfig` 恢复所有 launcher 配置到出厂默认值，包括 `displayName` 恢复为设备出厂名称、`appearance` 恢复为默认值（`panelLayout: "sidebar"`、`autoHidePanel: false`、`autoHideDelay: 5`）、`kioskMode` 恢复为 `false`；恢复默认本身不重启设备，仅当恢复使 `kioskMode` 的存储值实际变化时，设备在回完成功响应和 `software.configChanged` 后自行重启（见 §6.2 表）。`[REVIEW-ASK]` resetConfig 是否也重置 `displayName`。
 > - `getConfig` 和 `configChanged` 事件不区分"出厂默认"和"用户设置"，始终返回当前生效值。
 
 ### 6.4 `SoftwareGetConfigParams`
@@ -728,6 +750,17 @@ Capability name: `software.config`。
 | `config` | LauncherConfig | yes | see §6.2 | none | 变化后的完整配置片段。 |
 | `changedFields` | string[] | no | field paths（dot-notation） | omitted | 变化的字段路径列表。字段路径使用点号分隔嵌套层级，如 `"appearance.panelLayout"`。 |
 | `reason` | string | no | `"user_request"`, `"restore_default"`, `"device_policy"`, `"unknown"` | `"unknown"` | 变化原因。 |
+
+### 6.8 `SoftwareConfigCapability`
+
+`software.config` capability（`0x1701`）的 payload schema，字段与 registry `SoftwareConfigCapability` 一致（概览见 §5）。
+
+| 字段 | 类型 | 必填 | 范围 / 枚举 | 说明 |
+|---|---|---:|---|---|
+| `supportedTargets` | string[] | yes | `"launcher"`, `"signagePlayer"`, `"agent"` | 支持配置的软件对象。 `[REVIEW-ASK]` |
+| `supportsReset` | boolean | no | `true` / `false` | 是否支持恢复默认配置。 |
+| `resetMayRestartSoftware` | boolean | no | `true` / `false` | 恢复是否可能重启该软件对象（非设备重启）。系统级恢复出厂使用 `system.restoreFactorySettings`。 |
+| `restartOnChangeFields` | string[] | no | LauncherConfig 字段名，当前为 `kioskMode` | 存储值实际变化后设备自行重启（先回成功响应和 `software.configChanged` 再重启）的 LauncherConfig 字段名列表；变化无论来自 `software.setConfig` 还是 `software.resetConfig`。当前为 `kioskMode`。未列出 `kioskMode` 的设备不支持 kiosk 模式。 |
 
 ---
 
@@ -871,7 +904,7 @@ Capability name: `software.config`。
 }
 ```
 
-读法：客户端可用 Step 2 的 result 或本事件 payload 更新 UI。注意 `software.resetConfig` 仅恢复软件配置，不触发设备重启；系统级出厂恢复（含重启）走 `system.restoreFactorySettings`（见 §9.4）。
+读法：客户端可用 Step 2 的 result 或本事件 payload 更新 UI。注意 `software.resetConfig` 恢复默认本身不触发设备重启，仅当恢复后的值改变了 `kioskMode` 时设备才自行重启（见 §6.2）；系统级出厂恢复（含重启）走 `system.restoreFactorySettings`（见 §9.4）。
 
 ---
 
@@ -882,7 +915,7 @@ Capability name: `software.config`。
 | `NOT_SUPPORTED` | common (0x0003) | target 不支持或 config 字段不支持。 | — |
 | `INVALID_ARGUMENT` | common (0x000A) | config 字段值非法（如 autoHideDelay ≤ 0）。 | — |
 | `PERMISSION_DENIED` | common (0x0009) | 无权修改该 target 的配置。 | — |
-| `INVALID_STATE` | common (0x0004) | 软件正在升级或恢复中，不允许配置变更。 | — |
+| `INVALID_STATE` | common (0x0004) | 软件正在升级或恢复中，不允许配置变更；或 `kioskMode` 重启频控超限被拒绝（被拒绝的请求不保存任何字段）。 | — |
 
 ---
 
@@ -950,7 +983,7 @@ Capability name: `software.config`。
 **重要结论**：Legacy `ResetConfig` 描述为"恢复出厂设置。注意：执行后设备通常会自动重启"。这是系统级出厂恢复（设备重启），不是软件配置默认值恢复。因此映射到 `system.restoreFactorySettings`（见 `workspace/protocol/system/system.reset.md`），**不映射到** `software.resetConfig`。
 
 **区分**：
-- `software.resetConfig(target: "launcher")` — 恢复 Launcher 运行配置到当前版本默认值，不重启设备。
+- `software.resetConfig(target: "launcher")` — 恢复 Launcher 运行配置到当前版本默认值；恢复默认本身不重启设备，恢复了 `kioskMode` 的值时设备才自行重启（见 §6.2）。
 - `system.restoreFactorySettings` — 恢复出厂设置，设备重启，可能回退 Launcher 等软件组件到出厂初始版本。
 
 **Legacy classification 验证**：`workspace/legacy-migration/classification/system.md` 已将 signage_sdk 的 `ResetConfig` 映射到 `system.initialization` → `system.reset`，与本文结论一致。
@@ -961,9 +994,9 @@ Capability name: `software.config`。
 
 `software.resetConfig` 在 legacy 协议中没有对应方法。Legacy 系统没有"恢复默认软件配置（非出厂恢复）"的专用命令。
 
-- Legacy `ResetConfig`（恢复出厂设置）映射到 `system.restoreFactorySettings`，不是 `software.resetConfig`。两者语义不同：前者恢复整个设备出厂状态并重启，后者仅恢复指定软件对象的运行配置到当前版本默认值。
+- Legacy `ResetConfig`（恢复出厂设置）映射到 `system.restoreFactorySettings`，不是 `software.resetConfig`。两者语义不同：前者恢复整个设备出厂状态并重启，后者仅恢复指定软件对象的运行配置到当前版本默认值（恢复默认本身不重启，恢复了 `kioskMode` 的值时设备才自行重启，见 §6.2）。
 - Adapter 层在 legacy 请求恢复出厂时**不应**调用 `software.resetConfig`，应路由到 `system.restoreFactorySettings`。
-- 如果 legacy 客户端需要仅重置 Launcher 配置（非恢复出厂），Adapter 需从带外知识合成默认值（`displayName` 恢复为出厂名称、`appearance` 恢复为 `panelLayout: "sidebar"`, `autoHidePanel: false`, `autoHideDelay: 5`），通过 `software.setConfig` 下发。
+- 如果 legacy 客户端需要仅重置 Launcher 配置（非恢复出厂），Adapter 需从带外知识合成默认值（`displayName` 恢复为出厂名称、`appearance` 恢复为 `panelLayout: "sidebar"`, `autoHidePanel: false`, `autoHideDelay: 5`、`kioskMode: false`），通过 `software.setConfig` 下发。其中 `kioskMode` 只在设备能力的 `restartOnChangeFields` 列出 `kioskMode` 时才带：设备不支持 kiosk 模式时，设置该字段的请求会整条返回 `NOT_SUPPORTED` 且不保存任何字段；带上且原存储值为 `true` 时，设备会在回完响应和事件后自行重启。
 - `software.resetConfig` 返回重置后的完整配置，省去额外 round-trip，这是 AXTP-only 能力优势。
 
 ### 9.5 `GetDeviceInfo` → `device.getInfo` 读路径交叉引用
@@ -1076,6 +1109,29 @@ AXTP 请求（Adapter 输出，对应 `software.setConfig` params）：
 > `devName` → `config.displayName`；新增 `target: "launcher"` 包裹。字段名变化，语义不变。
 
 **响应变换**：AXTP `software.setConfig` 仅返回 status 确认（无 result body），与 legacy `{ ok: true }` 行为一致，Adapter 无需做响应变换。
+
+### 9.7 `GetGeneralConfig` → `software.getConfig(target: "launcher")`、`SetGeneralConfig` → `software.setConfig(target: "launcher")`
+
+**方向**：Server -> Device（读取、设置两条指令，均带 Device -> Server 响应）
+
+**状态**：`[REVIEW-DRAFT]`
+
+| Legacy 指令 | Legacy 语义 | AXTP 方法 | 说明 |
+|---|---|---|---|
+| `GetGeneralConfig` | 读取 GeneralConfig | `software.getConfig` | `target: "launcher"`；GeneralConfig 由 `LauncherConfig` 承载。 |
+| `SetGeneralConfig` | 写入 GeneralConfig | `software.setConfig` | `target: "launcher"`；AXTP 为 partial update 语义。 |
+
+**字段映射**（已确认部分）：
+
+| Legacy 字段（GeneralConfig） | Legacy 类型 | AXTP 字段路径 | 说明 |
+|---|---|---|---|
+| `kioskMode` | boolean | `config.kioskMode` | 字段名不变，flat → `LauncherConfig.kioskMode` 嵌套。 |
+
+**语义差异**：Legacy GeneralConfig 为整对象读写；AXTP `software.getConfig` 返回完整片段、`software.setConfig` 为 partial update（未传字段保持不变）。Adapter 层沿用 §9.6 的 flat/nested 惯例包装 `target: "launcher"` 与 `config`。
+
+**重启行为差异**：Legacy 契约要求设备应用配置并重启生效；AXTP 多出的只是「先回成功响应、发 `software.configChanged`，再自行重启」的顺序约束（见 §6.2），set 与 reset 一致。
+
+**证据出处**：本节两条指令的证据在平台仓库 aw-saas-platform：device-sdk 契约 rpc-contract.ts（RpcGeneralConfig 结构，含 kioskMode: boolean 字段）及 device-sdk 随附的指令说明文档（GetGeneralConfig / SetGeneralConfig 在该文档中标注为未研发，契约定义与平台同步逻辑已实现）。AXTP 仓库自己的旧协议证据文档未收录这两条指令，本节映射仅依据平台仓库证据补记；legacy 指令 ID 与 GeneralConfig 其余字段到 AXTP 字段的对应关系待 Adapter 实现时核对（`[REVIEW-ASK]`）。
 
 ---
 

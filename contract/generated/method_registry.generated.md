@@ -6,6 +6,10 @@
 | `0x0102` | `device.getPairingCode` | device | draft | DeviceGetPairingCodeParams | DevicePairingCodeInfo | - |
 | `0x0103` | `device.getEnrollmentState` | device | draft | DeviceGetEnrollmentStateParams | DeviceEnrollmentInfo | - |
 | `0x0104` | `device.setEnrollmentState` | device | draft | DeviceSetEnrollmentStateParams | DeviceSetEnrollmentStateResult | - |
+| `0x0301` | `system.getRebootSchedule` | system | draft | SystemGetRebootScheduleParams | SystemRebootScheduleResult | - |
+| `0x0302` | `system.setRebootSchedule` | system | draft | SystemSetRebootScheduleParams | SystemRebootScheduleResult | - |
+| `0x0303` | `system.getShutdownSchedule` | system | draft | SystemGetShutdownScheduleParams | SystemShutdownScheduleResult | - |
+| `0x0304` | `system.setShutdownSchedule` | system | draft | SystemSetShutdownScheduleParams | SystemShutdownScheduleResult | - |
 | `0x0401` | `firmware.getUpdateCapabilities` | firmware | draft | Empty | FirmwareUpdateCapabilities | - |
 | `0x0402` | `firmware.beginUpdate` | firmware | draft | BeginUpdateParams | BeginUpdateResult | - |
 | `0x0408` | `firmware.getUpdateState` | firmware | draft | GetUpdateStateParams | FirmwareUpdateState | - |

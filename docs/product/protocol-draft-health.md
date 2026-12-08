@@ -16,8 +16,8 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | 指标 | 数量 |
 |---|---:|
 | 草案文件 | 123 |
-| 已生成草案文件 | 34 |
-| 已生成 method/event 事实 | 161 |
+| 已生成草案文件 | 35 |
+| 已生成 method/event 事实 | 166 |
 | Method 小节 | 460 |
 | 紧凑 method 示例 | 460 |
 | Method 示例缺口 | 0 |
@@ -26,11 +26,11 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | 模板化示例提示 | 0 |
 | 模板化开放问题 | 0 |
 | 模板化字段占位 | 0 |
-| REVIEW-ASK | 132 |
-| REVIEW-DRAFT | 142 |
+| REVIEW-ASK | 137 |
+| REVIEW-DRAFT | 143 |
 | REVIEW-FIX | 1 |
 | REVIEW-BLOCKER | 0 |
-| 采纳后占位残留 | 25 |
+| 采纳后占位残留 | 30 |
 
 ## 领域健康矩阵
 
@@ -53,10 +53,10 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | output | P2b | 1 | 0 | 0 | 3 | 3/3 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | privacy | 待排期 | 3 | 0 | 0 | 10 | 10/10 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | room | P7 | 5 | 0 | 0 | 20 | 20/20 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
-| signage | P7 | 2 | 1 | 7 | 10 | 10/10 | ASK 12 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
-| software | P7 | 2 | 2 | 8 | 6 | 6/6 | ASK 37 / DRAFT 24 / FIX 1 / BLOCKER 0 | 0 | 0 | 先处理 blocker/fix |
+| signage | P7 | 2 | 1 | 7 | 10 | 10/10 | ASK 13 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
+| software | P7 | 2 | 2 | 8 | 6 | 6/6 | ASK 39 / DRAFT 25 / FIX 1 / BLOCKER 0 | 0 | 0 | 先处理 blocker/fix |
 | sport | P2 | 2 | 2 | 9 | 7 | 7/7 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
 | storage | 待排期 | 6 | 0 | 0 | 24 | 24/24 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | stream | P0 data-plane plumbing | 2 | 1 | 12 | 10 | 10/10 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
-| system | P1 | 6 | 0 | 0 | 28 | 28/28 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
+| system | P1 | 6 | 1 | 5 | 28 | 28/28 | ASK 2 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | video | P0 stream | 12 | 1 | 9 | 51 | 51/51 | ASK 8 / DRAFT 14 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |

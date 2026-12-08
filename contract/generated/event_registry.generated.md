@@ -3,6 +3,7 @@
 | eventId | name | domain | status | schema |
 |---:|---|---|---|---|
 | `0x0102` | `device.enrollmentStateChanged` | device | draft | DeviceEnrollmentStateChangedEvent |
+| `0x0301` | `system.lifecycleStateChanged` | system | draft | SystemLifecycleStateChangedEvent |
 | `0x0402` | `firmware.updateProgressReported` | firmware | draft | FirmwareUpdateProgressEvent |
 | `0x0403` | `firmware.updateStateChanged` | firmware | draft | FirmwareUpdateStateChangedEvent |
 | `0x0501` | `stream.stateChanged` | stream | draft | StreamStateChangedEvent |
