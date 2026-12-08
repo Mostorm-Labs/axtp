@@ -18,11 +18,11 @@
 | `array<T>` | JSON array | repeated 或 packed | Element type MUST 已声明。 |
 | `object` | JSON object | nested TLV fields | 字段含义来自 schema。 |
 
-AXTP v1 TLV 没有独立 null sentinel。缺失值使用 optional/default 表达。JSON `null` 只在 schema 显式允许时可用。
+AXTP v1 TLV 没有独立 null sentinel。Schema 可通过字段级布尔属性 `nullable: true` 显式允许 `null`：对象编码（JSON、CBOR、MSGPACK）原生表达 `null`；AXTP v1 TLV 投影在字段值为 `null` 时 MUST 省略该字段——其中 `required: false` 且 `nullable: true` 的字段解码方按未出现处理，`required: true` 且 `nullable: true` 的字段解码方在未出现时 MUST 将其解码为 `null`（豁免下方 Schema 规则 1 的 wire 存在性要求）。因此，TLV 无法区分 `null` 与未出现/缺失字段；需要区分显式 `null`（如 partial update 显式清除）与 omitted（保持不变）的语义属于对象编码 / profile-specific 能力，TLV 不可表达该区分。未声明 `nullable: true` 的字段默认不可空，对象编码 codec MUST 拒绝 `null`。
 
-稳定字段的 type、unit、required/optional 语义和 range MUST NOT 发生不兼容变化。
+稳定字段的 type、unit、required/optional 语义、nullability 和 range MUST NOT 发生不兼容变化。
 
-JSON、TLV 和生成 SDK 视图是同一个 schema fact 的不同投影。它们 MUST 保留相同的 required/optional 状态、default 语义、enum values、array item type、range、unit 和 deprecation metadata。无法在声明编码之间一致表达的字段 MUST 被校验拒绝，或标记为 profile-specific。
+JSON、CBOR、MSGPACK、TLV 和生成 SDK 视图是同一个 schema fact 的不同投影。它们 MUST 保留相同的 required/optional 状态、default 语义、enum values、array item type、range、unit 和 deprecation metadata；其中 `nullable: true` 元数据 MUST 在对象编码及对象编码 SDK 投影中保留，而 AXTP v1 TLV 及其专用骨架按上述省略降级规则处理。除此之外，无法在声明编码之间一致表达的字段 MUST 被校验拒绝，或标记为 profile-specific。
 
 ## Schema 模型
 
@@ -50,7 +50,7 @@ schemas:
 
 Schema 规则：
 
-1. Required fields MUST present，即必需字段必须出现在编码数据中。
+1. Required fields MUST present，即必需字段必须出现在编码数据中（AXTP v1 TLV 对 `required: true` 且 `nullable: true` 的字段值为 `null` 时按上文「类型系统」的省略降级规则豁免 wire 存在性，解码方将未出现解码为 `null`）。
 2. Optional fields MAY omitted；接收方只在 schema 声明 default 时应用默认值。
 3. Unknown、structurally valid optional fields MUST 可跳过；成功跳过字段 MUST NOT 使 message 或 session 失效。
 4. Object fields 引用 built-in types 或 named schemas。
@@ -58,6 +58,7 @@ Schema 规则：
 6. Empty request/response 使用已注册的 Empty schema。
 7. 生成 SDK SHOULD 区分 wire types 和 host-language types。
 8. Object field MAY 声明 `variants: { discriminator, mapping }` variant 绑定：`discriminator` MUST 指向同一 object schema 内 type 为 `enum` 且已声明合法值的字段；`mapping` 的 key MUST 与该 enum 的合法值一致（全覆盖），value MUST 是已注册 object schema。带 `variants` 的字段 type MUST 为 `object`；编码时由 discriminator 的运行时值选择应用哪个 variant schema；未声明的 enum 值遵循 unknown-enum policy。
+9. Object field MAY 声明布尔属性 `nullable: true` 表示该字段值允许为 `null`（未声明或 `nullable: false` 表示不可空，生成的 Protocol IR 仅在 `nullable: true` 时输出该属性）。`nullable` 与 `required` 正交：对象编码下 `required: true` 且 `nullable: true` 表示字段必传但值可为 `null`、`required: false` 且 `nullable: true` 表示字段可省略且出现时值可为 `null`（AXTP v1 TLV 下的省略降级与解码规则见上文「类型系统」）。`default: null` MUST 与 `nullable: true` 同时声明。字段值为 `null` 时跳过 `min`/`max`/`maxLength`/`enum`/`variants` 等非空值约束；未声明 `nullable: true` 的字段默认拒绝 `null`。
 
 ## Capability 模型
 
@@ -162,9 +163,10 @@ Schema field id 规则：
 | 新增 enum/bitmap value | 只有定义 unknown-value policy 时兼容。 |
 | 新增 variant（新 enum 值 + mapping 项） | 需要 discriminator 字段的 unknown-value policy 配合。 |
 | 修改 type/unit/range/requiredness | 通常 breaking。 |
+| 修改稳定字段的 nullability（非可空 ↔ 可空） | 通常 breaking。 |
 | 复用已移除的 field id | 对 stable contracts 禁止。 |
 
-Runtime 或 generated codec MUST 校验 numeric ranges、UTF-8 strings、enum/bitmap values、required fields、object recursion、array element types 和 length boundaries。
+Runtime 或 generated codec MUST 校验 numeric ranges、UTF-8 strings、enum/bitmap values、required fields、非可空字段拒绝 `null`、object recursion、array element types 和 length boundaries。
 
 Unknown-field policy：
 

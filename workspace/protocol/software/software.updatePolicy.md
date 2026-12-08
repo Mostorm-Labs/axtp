@@ -30,6 +30,9 @@ Capability ID：`software.updatePolicy`（capability `0x1702`）
 
 ---
 
+**2026-12-08 修订记录（结构化 `nullable: true` 补齐）：**
+按 `40-amend-adopted-protocol` 对已采纳草案留痕：为 `contract/registry/domains/software/domain.yaml` 中 `LauncherUpdatePolicy.schedule`（`0x02`）与 `LauncherUpdatePolicy.conditions`（`0x04`）补齐结构化字段属性 `nullable: true`。理由：草案 §6.2 原已定义二者允许显式 `null`（区别于 partial update 的 omitted），此前因协议 schema 缺少 `nullable` 属性而仅写在 `description` 中，导致下游代码生成器无法生成可空类型。兼容性决策：属 additive 形式化声明，不改变既有已采纳协议语义、wire 编号或 `recommended_encoding`，且非可空字段省略该属性以保持向后兼容；YAML 目标为 `contract/registry/domains/software/domain.yaml`，并由 Stage 50 重生成产物。
+
 **v0.9 变更说明（采纳）：**
 经 `adopt-protocol-draft` skill 采纳，machine 事实源落地为 `registry/domains/software/domain.yaml`（追加到已存在的 software domain，DomainId `0x17`）。本草案冻结为正式提案，审核标记表第 1 行 `[REVIEW-DRAFT]` → `[REVIEW-ADOPTED]`，标题区补 DomainId/capabilityId，并新增「采纳记录 (Adoption)」节记录已分配正式 ID、错误码决策、Schema 名映射、限定采纳范围与后续约束。§0/§3.0/§4.0/§10 同步标注已采纳状态与 ID。
 本次为**局部采纳**：仅固化 `target: "launcher"` 的更新策略字段（`updateMode` / `schedule` / `channel` / `conditions`）为强类型 schema；`signagePlayer`/`agent` 的 policy 字段保留为开放 `string` target（待产品补充后再 re-adopt）。`updateMode` 枚举写入 `auto`/`manual`/`notify`（`notify` 待 P0 确认，变更走 amend）；`schedule` 跨午夜（`end < start`）按候选语义写入 description；`conditions` 仅含 `requireIdle`/`requireWifi`（标牌特有条件如 `requirePlaybackIdle` 保留）。§12 的 5 条 `[REVIEW-ASK]` 标注为 `[REVIEW-ADOPTED-SCOPED]`。
@@ -118,7 +121,7 @@ DomainId `0x17` = `software`（generator 三处 `domainByHighByte` 已在 `softw
 
 **编码方式**：`SoftwareUpdatePolicy.policy`、`SoftwareSetUpdatePolicyParams.policy`、`SoftwareUpdatePolicyChangedEvent.policy` 直接强类型为 `LauncherUpdatePolicy`（`target=launcher` 时，嵌套 `UpdateSchedule` / `UpdateConditions`）；SDK 据此生成结构化类型。未来扩展其他 target 时再演进。
 
-**null 语义保留**：草案 §6.2 的 `schedule: null`（显式清除时间窗口）与 `conditions: null`（显式清除所有前置条件）语义在 `LauncherUpdatePolicy` schema description 中保留；`null` 与 omitted（保持不变）的区分在 `SoftwareSetUpdatePolicyParams.policy` description 中说明。
+**null 语义保留**：草案 §6.2 的 `schedule: null`（显式清除时间窗口）与 `conditions: null`（显式清除所有前置条件）语义已在 `contract/registry/domains/software/domain.yaml` 的 `LauncherUpdatePolicy` 中通过字段级 `nullable: true` 结构化声明，并在 schema description 中保留说明；`null` 与 omitted（保持不变）的区分在 `SoftwareSetUpdatePolicyParams.policy` description 中说明。
 
 ### A.3 错误码决策
 

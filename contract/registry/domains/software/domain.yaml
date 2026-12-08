@@ -426,6 +426,7 @@ types:
         name: schedule
         type: UpdateSchedule
         required: false
+        nullable: true
         description: Automatic update time window. Only effective when updateMode is auto. null means no time restriction (any time of day). In setUpdatePolicy partial update, null explicitly clears the window while omitted keeps the current value. See UpdateSchedule.
       - id: 0x03
         name: channel
@@ -436,6 +437,7 @@ types:
         name: conditions
         type: UpdateConditions
         required: false
+        nullable: true
         description: Automatic update prerequisites. null means no prerequisites (no restriction). In setUpdatePolicy partial update, null explicitly clears all conditions while omitted keeps the current value. See UpdateConditions.
 
   UpdateSchedule:

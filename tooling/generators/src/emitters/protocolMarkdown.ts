@@ -105,6 +105,7 @@ function renderFieldConstraint(field: SchemaField): string {
     field.repeated ? "repeated" : undefined,
     field.array?.itemType === undefined ? undefined : `array.itemType=${field.array.itemType}`,
     field.array?.itemSchema === undefined ? undefined : `array.itemSchema=${field.array.itemSchema}`,
+    field.nullable ? "nullable" : undefined,
     field.deprecated ? "deprecated" : undefined
   ].filter(Boolean);
   return constraints.length > 0 ? constraints.join(", ") : "None";
@@ -138,11 +139,14 @@ function renderTypeName(type: string, field?: SchemaField): string {
     number: "Number",
     array: "Array"
   };
+  let base: string;
   if (type === "array" && field?.array) {
     const item = field.array.itemSchema ?? field.array.itemType;
-    return item ? `Array<${renderTypeName(item)}>` : "Array";
+    base = item ? `Array<${renderTypeName(item)}>` : "Array";
+  } else {
+    base = names[type] ?? type;
   }
-  return names[type] ?? type;
+  return field?.nullable ? `${base} | null` : base;
 }
 
 function renderFields(schema: SchemaDefinition | undefined): string[] {
