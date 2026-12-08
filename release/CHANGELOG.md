@@ -4,6 +4,108 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.24.0
+
+### Protocol
+
+- Adds the boolean field attribute `nullable: true` to the AXTP schema
+  model. A nullable field carries a permitted `null` as a structured
+  fact instead of description-only text, so generated SDK types can mark
+  it as nullable.
+- `nullable` is orthogonal to `required`. Under object encodings, a
+  required nullable field MUST be present and MAY be `null`, and an
+  optional nullable field MAY be omitted and MAY be `null` when present.
+  `default: null` MUST be declared together with `nullable: true`.
+  `min`, `max`, `maxLength`, `enum` and `variants` apply to non-null
+  values only.
+- JSON, CBOR and MSGPACK carry `null` natively. AXTP v1 TLV has no null
+  sentinel: a TLV encoder MUST omit a nullable field whose value is
+  `null`. When such a field is absent on the wire, an optional nullable
+  field is decoded as absent, and a required nullable field is exempt
+  from the presence requirement and MUST be decoded as `null`. TLV
+  cannot distinguish an explicit `null` from an omitted field.
+- A field that does not declare `nullable: true` rejects `null` under
+  object encodings. Changing the nullability of a stable field is
+  normally a breaking change.
+
+### Registry
+
+- Updates `contract/registry/domains/software/domain.yaml`:
+  `LauncherUpdatePolicy.schedule` (0x02) and
+  `LauncherUpdatePolicy.conditions` (0x04) declare `nullable: true`.
+  Their field IDs, types, `required: false` and descriptions are
+  unchanged, and neither declares a default.
+- `contract/protocol/axtp.protocol.yaml`,
+  `contract/generated/protocol.json` and
+  `contract/mcp/schema.generated.json` carry `nullable: true` for these
+  two fields only; other fields do not carry the attribute and `type`
+  stays a single value. `contract/generated/protocol.md` renders the Type
+  column of the two fields as `UpdateSchedule | null` and
+  `UpdateConditions | null` and lists `nullable` under Value
+  Restrictions. Generated artifacts are refreshed via the generator only.
+- Existing method IDs, event IDs, `bitOffset`s, field IDs, names,
+  statuses, `since` values and encoding declarations are unchanged. No
+  method, event, capability, error code or profile is added or changed.
+
+### Schemas
+
+- `LauncherUpdatePolicy.schedule` and `LauncherUpdatePolicy.conditions`
+  are nullable. This formalizes the adopted semantics: `schedule` is
+  `null` when the update time is unrestricted, `conditions` is `null`
+  when there are no prerequisites, and the reset default policy has
+  both `null`. In `software.setUpdatePolicy` an omitted field keeps the
+  current value and `null` clears it.
+- No schema is added or removed, and no field is removed, renumbered or
+  made required.
+- `workspace/protocol/software/software.updatePolicy.md` records the
+  amendment.
+
+### Conformance
+
+- Adds generator tests for strict `nullable` parsing, the `default: null`
+  rule, the YAML, JSON and Markdown round trip and the TLV reachability
+  warnings.
+- Refreshes the generator protocol snapshots
+  (`protocol.generated.json` / `protocol.generated.md`) for the two
+  nullable fields.
+- No conformance case or test vector is added. Runtime codec handling of
+  nullable fields, in object encodings and in the AXTP v1 TLV
+  projection, has no conformance coverage yet.
+
+### Migration
+
+- No method ID, field ID or error code value changes, and no wire value
+  changes. The change is additive.
+- `software.getUpdatePolicy`, `software.setUpdatePolicy` and
+  `software.resetUpdatePolicy` keep `json` and `tlv` as recommended
+  encodings. `validate-sources` and `validate-protocol` now print a
+  `[WARN]` for a method that declares TLV and reaches a nullable field;
+  the warning does not fail validation.
+- A client that clears `schedule` or `conditions` through
+  `software.setUpdatePolicy` MUST use an object encoding (JSON, CBOR or
+  MSGPACK). Over AXTP v1 TLV a `null` is encoded as an omitted field,
+  which `software.setUpdatePolicy` applies as no change.
+
+### Runtime Impact
+
+- SDK generators for object encodings that read the Protocol IR or the
+  registry YAML MUST preserve `nullable: true` and mark the field as
+  nullable, for example `schedule?: UpdateSchedule | null`. TLV-only
+  projections follow the omission rules above. Loaders that copy known
+  keys only ignore the attribute and stay compatible.
+- Object codecs MUST accept `null` for a nullable field and reject it for
+  a non-nullable field. TLV codecs MUST omit a nullable field whose
+  value is `null`, decode an absent optional nullable field as absent,
+  and MUST decode an absent required nullable field as `null`.
+- Runtime implementations targeting the `software` domain must bind this
+  exact spec tag. Runtimes that do not implement a schema with nullable
+  fields (currently only `LauncherUpdatePolicy` in
+  `software.updatePolicy`) need no change to interoperate. Under object
+  encodings, a runtime that implements `LauncherUpdatePolicy` MUST
+  accept `null` for `schedule` and `conditions` and preserve
+  `nullable: true` in its generated types; TLV-only implementations
+  follow the omission rules above.
+
 ## spec/v0.23.0
 
 ### Protocol

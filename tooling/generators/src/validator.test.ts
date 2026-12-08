@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { emitAll } from "./emitters/index.js";
 import { loadSpec } from "./loader.js";
 import type { SpecModel } from "./models.js";
-import { normalizeId } from "./util.js";
+import { normalizeId, parseOptionalNullable } from "./util.js";
 import { validateSpec } from "./validator.js";
 
 function baseSpec(): SpecModel {
@@ -323,6 +323,140 @@ describe("validateSpec", () => {
     const spec = baseSpec();
     spec.legacyMappings[0].axtpMethodId = 0xffff;
     expect(() => validateSpec(spec)).toThrow(/target method does not exist/);
+  });
+
+  it("parses optional nullable values strictly", () => {
+    const ctx = { file: "test.yaml", entry: "TestSchema", field: "f.nullable" };
+    expect(parseOptionalNullable(true, ctx)).toBe(true);
+    expect(parseOptionalNullable(false, ctx)).toBeUndefined();
+    expect(parseOptionalNullable(undefined, ctx)).toBeUndefined();
+    for (const invalid of [null, "false", "true", 1, "yes"]) {
+      expect(() => parseOptionalNullable(invalid, ctx)).toThrow(
+        expect.objectContaining({ code: "AXTP-GEN-1001", message: "field nullable must be a boolean" })
+      );
+    }
+  });
+
+  it("accepts valid nullable combinations and non-null defaults", () => {
+    const spec = baseSpec();
+    spec.schemas.push({
+      name: "NullableSample",
+      type: "object",
+      fields: [
+        { id: 1, name: "optNullable", type: "string", required: false, nullable: true, deprecated: false },
+        { id: 2, name: "reqNullable", type: "string", required: true, nullable: true, deprecated: false },
+        { id: 3, name: "nullDefault", type: "string", required: false, nullable: true, default: null, deprecated: false },
+        { id: 4, name: "boolDefault", type: "bool", required: false, default: false, deprecated: false },
+        { id: 5, name: "zeroDefault", type: "uint32", required: false, default: 0, deprecated: false }
+      ]
+    });
+    expect(validateSpec(spec)).toContain("[OK] schema: 5 schemas checked");
+  });
+
+  it("rejects default: null without nullable: true and non-boolean nullable", () => {
+    const missingNullable = baseSpec();
+    missingNullable.schemas.push({
+      name: "BadNullDefault",
+      type: "object",
+      fields: [{ id: 1, name: "a", type: "string", required: false, default: null, deprecated: false }]
+    });
+    expect(() => validateSpec(missingNullable)).toThrow(
+      expect.objectContaining({ code: "AXTP-GEN-1004", message: expect.stringMatching(/with default: null must declare nullable: true/) })
+    );
+
+    const falseNullable = baseSpec();
+    falseNullable.schemas.push({
+      name: "FalseNullDefault",
+      type: "object",
+      fields: [{ id: 1, name: "a", type: "string", required: false, nullable: false, default: null, deprecated: false }]
+    });
+    expect(() => validateSpec(falseNullable)).toThrow(
+      expect.objectContaining({ code: "AXTP-GEN-1004", message: expect.stringMatching(/with default: null must declare nullable: true/) })
+    );
+
+    const nonBoolNullable = baseSpec();
+    nonBoolNullable.schemas.push({
+      name: "NonBoolNullable",
+      type: "object",
+      fields: [{ id: 1, name: "a", type: "string", required: false, nullable: "true" as unknown as boolean, deprecated: false }]
+    });
+    expect(() => validateSpec(nonBoolNullable)).toThrow(
+      expect.objectContaining({ code: "AXTP-GEN-1004" })
+    );
+  });
+
+  it("warns when TLV method reaches nullable fields via nested schema, array, or variants, but not for json-only method", () => {
+    const spec = baseSpec();
+    spec.schemas.push(
+      {
+        name: "NestedNullable",
+        type: "object",
+        fields: [{ id: 1, name: "note", type: "string", required: false, nullable: true, deprecated: false }]
+      },
+      {
+        name: "ArrayItemNullable",
+        type: "object",
+        fields: [{ id: 1, name: "tag", type: "string", required: false, nullable: true, deprecated: false }]
+      },
+      {
+        name: "VariantNullable",
+        type: "object",
+        fields: [{ id: 1, name: "schedule", type: "string", required: false, nullable: true, deprecated: false }]
+      }
+    );
+    const req = spec.schemas.find((s) => s.name === "AudioSetAlgorithmConfigRequest")!;
+    req.fields.push(
+      { id: 2, name: "nested", type: "object", schema: "NestedNullable", required: false, deprecated: false },
+      { id: 3, name: "items", type: "array", array: { itemSchema: "ArrayItemNullable" }, required: false, deprecated: false },
+      { id: 4, name: "kind", type: "enum", enum: ["a"], required: true, deprecated: false },
+      { id: 5, name: "payload", type: "object", variants: { discriminator: "kind", mapping: { a: "VariantNullable" } }, required: false, deprecated: false }
+    );
+    spec.methods.push({
+      id: 0x0903,
+      name: "audio.jsonOnlyMethod",
+      domain: "audio",
+      status: "stable",
+      bitOffset: 1,
+      rpcOp: "request_response",
+      requestSchema: "AudioSetAlgorithmConfigRequest",
+      responseSchema: "AudioSetAlgorithmConfigResponse",
+      recommendedEncoding: ["json"],
+      capabilities: ["audio.algorithm"],
+      events: [],
+      errors: ["SUCCESS"]
+    });
+
+    const messages = validateSpec(spec);
+    expect(messages).toContain(
+      "[WARN] audio.setAlgorithmConfig: declares TLV encoding while referencing nullable field(s) (ArrayItemNullable.tag, NestedNullable.note, VariantNullable.schedule); AXTP v1 TLV has no null sentinel and omits null fields"
+    );
+    expect(messages.some((msg) => msg.includes("audio.jsonOnlyMethod"))).toBe(false);
+  });
+
+  it("terminates on cyclic schema references and warns once per reachable nullable field", () => {
+    const spec = baseSpec();
+    spec.schemas.push(
+      {
+        name: "CycleA",
+        type: "object",
+        fields: [
+          { id: 1, name: "note", type: "string", required: false, nullable: true, deprecated: false },
+          { id: 2, name: "b", type: "CycleB", required: false, deprecated: false }
+        ]
+      },
+      {
+        name: "CycleB",
+        type: "object",
+        fields: [{ id: 1, name: "a", type: "CycleA", required: false, deprecated: false }]
+      }
+    );
+    spec.methods[0].requestSchema = "CycleA";
+
+    const messages = validateSpec(spec);
+    const methodWarnings = messages.filter((msg) => msg.startsWith("[WARN] audio.setAlgorithmConfig:"));
+    expect(methodWarnings).toEqual([
+      "[WARN] audio.setAlgorithmConfig: declares TLV encoding while referencing nullable field(s) (CycleA.note); AXTP v1 TLV has no null sentinel and omits null fields"
+    ]);
   });
 });
 

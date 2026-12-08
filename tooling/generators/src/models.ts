@@ -71,6 +71,7 @@ export interface Field {
   name: string;
   type: string;
   required: boolean;
+  nullable?: boolean;
   deprecated: boolean;
   min?: number;
   max?: number;
