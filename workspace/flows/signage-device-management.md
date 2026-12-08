@@ -7,7 +7,7 @@
 
 本文根据 NearHub Launcher legacy Device SDK 文档中 **已研发** 的指令，把数字标牌设备管理交互整理为 AXTP 场景级交互 flow。本文不是最终协议事实源；已采纳事实以 `contract/registry/**/*.yaml`、`contract/registry/domains/**/*.yaml` 和 `contract/generated/**` 为准，新增或修改协议必须转入 `workspace/protocol/**` 草案和后续采纳流程。
 
-**范围说明：** 本 flow 仅覆盖证据文档中状态为"已研发"的 15 个业务指令（排除 2 个 KeepAlive，由 Core heartbeat 替代）。14 个未研发指令（音频设置、固件升级、遥测上报、日志导出、系统时间、恢复出厂、SD 卡管理等）不在本 flow 范围内。
+**范围说明：** 本 flow 仅覆盖证据文档中状态为"已研发"的 15 个业务指令（排除 2 个 KeepAlive，由 Core heartbeat 替代）。14 个未研发指令（音频设置、固件升级、遥测上报、日志导出、系统时间、恢复出厂、SD 卡管理等）不在本 flow 范围内。例外：GetGeneralConfig / SetGeneralConfig 在证据文档中未收录，AXDP 文档标注“未研发”，但平台已实现同步逻辑、产品确认行为属实，故纳入本 flow（出处：平台仓库 aw-saas-platform 的 device-sdk 契约和指令说明文档）。
 
 ## 1. Story Summary
 
@@ -40,7 +40,9 @@
 | 播放列表管理 | 服务端全量同步播放列表，设备读取当前列表，资源 URL 即将过期时设备请求刷新。 | Legacy `SetPlaylistConfig` / `GetPlaylistConfig` / `GetPlaylistItemUrl` → draft `signage.playlist`。 |
 | 外观设置 | 管理 `panelLayout`、`autoHidePanel`、`autoHideDelay`。 | Legacy `GetAppearanceConfig` / `SetAppearanceConfig` → missing `software.config`（待 Stage 20 新建草案，target: `"launcher"`）。 |
 | 更新策略设置 | 管理自动更新开关、时间窗口和通道。 | Legacy `GetUpdateConfig` / `SetUpdateConfig` → missing `software.updatePolicy`（待 Stage 20 新建草案，target: `"launcher"`）。 |
-| 计划任务设置 | 管理定时关机和定时重启（enabled、time、days）。 | Legacy `GetScheduleConfig` / `SetScheduleConfig` → draft `system.lifecycle`。 |
+| 计划任务设置 | 管理定时关机和定时重启（enabled、time、days）。 | Legacy `GetScheduleConfig` / `SetScheduleConfig` → 已采纳 `system.lifecycle`。 |
+| Kiosk 模式查询 | 读取 launcher kiosk 模式开关当前值。 | Legacy `GetGeneralConfig` → `software.getConfig`（target: `"launcher"`，字段 `kioskMode`）。 |
+| Kiosk 模式设置 | 管理 kiosk 模式开关，值实际变化后设备自行重启生效。 | Legacy `SetGeneralConfig` → `software.setConfig`（target: `"launcher"`，字段 `kioskMode`）。 |
 | UI prototype image | `[REVIEW-ASK]` 本轮没有 UI 图或产品原型；页面布局、按钮确认弹窗和失败文案需产品/UI 确认。 | 不新增协议，只影响 App 呈现和交互细节。 |
 
 ### 2.2 Requirement Notes
@@ -61,7 +63,7 @@
 | Assumption | 配置同步是云查询设备状态后比对差异、按需下发，不是设备主动上报。 | `[REVIEW-OK]` |
 | Assumption | 注册流程：设备向云端请求注册码 → 设备展示注册码 → 用户在云端输入注册码 → 云端注册设备到工作空间。 | `[REVIEW-OK]` |
 | Assumption | 播放列表 set 是全量替换，不是 patch；第二次下发会删除旧配置中未出现的列表或播放项。 | `[REVIEW-DRAFT]` |
-| Non-goal | 不覆盖未研发指令（音频设置、固件升级、遥测、日志、系统时间、恢复出厂、SD 卡管理）。 | `[REVIEW-OK]` |
+| Non-goal | 不覆盖未研发指令（音频设置、固件升级、遥测、日志、系统时间、恢复出厂、SD 卡管理）；例外：GetGeneralConfig / SetGeneralConfig 未收录证据文档、AXDP 文档标注“未研发”，但平台已实现同步逻辑、产品确认行为属实，纳入本 flow。 | `[REVIEW-OK]` |
 | Non-goal | 不在本阶段修改 `workspace/protocol/**`、registry YAML、Protocol IR 或 generated 文件。 | `[REVIEW-OK]` |
 | Non-goal | 不保留旧 Device SDK 的 KeepAlive 作为 AXTP 业务指令。 | `[REVIEW-OK]` |
 | Non-goal | 不把旧 Device SDK envelope、`sdk.call()`/`sdk.notify()` 编程模型搬进 AXTP Core。 | `[REVIEW-OK]` |
@@ -82,7 +84,7 @@
 | 播放项 URL 刷新 | Drafted only | `signage.playlist` | `workspace/protocol/signage/signage.playlist.md` | URL refresh method 归属 signage.playlist；转 Stage 20 补 `url`/`urls` 二选一 schema。 |
 | 外观/面板配置 | Drafted only | `software.config`（target: `"launcher"`） | `workspace/protocol/software/software.config.md` v0.1 | 转 Stage 20 补 target 枚举确认和 `displayName` 归属审查。 |
 | 软件更新策略 | Drafted only | `software.updatePolicy`（target: `"launcher"`） | `workspace/protocol/software/software.updatePolicy.md` v0.1 | 转 Stage 20 补 `updateMode` 枚举首批值和跨日 window 语义确认。 |
-| 重启关机计划 | Drafted only | `system.lifecycle` | `workspace/protocol/system/system.lifecycle.md` | system.lifecycle v0.8 已覆盖 reboot/shutdown schedule；转 Stage 20 补 legacy 字段映射。 |
+| 重启关机计划 | Adopted/generated | `system.lifecycle` | `contract/registry/domains/system/domain.yaml`、`workspace/protocol/system/system.lifecycle.md` | 定时关机/重启 get/set 已采纳并生成；legacy 字段映射已补，见 §7.3。 |
 
 ## 5. End-To-End Sequence
 
@@ -115,7 +117,7 @@ sequenceDiagram
         Device-->>Cloud: displayName, panelLayout, autoHidePanel, autoHideDelay
         Cloud->>Device: software.getUpdatePolicy(target: "launcher") (draft software.updatePolicy)
         Device-->>Cloud: updateMode, schedule, channel, conditions
-        Cloud->>Device: GetScheduleConfig (draft system.lifecycle)
+        Cloud->>Device: GetScheduleConfig (已采纳 system.lifecycle)
         Device-->>Cloud: shutdown/reboot enabled, time, days
         Note over Cloud: 比对差异，按需下发更新
     end
@@ -180,7 +182,7 @@ sequenceDiagram
 | 6 | P2 | Cloud / Device | 查询播放列表配置。 | Draft `signage.playlist` | 请求为空。 | 返回当前完整 playlist config。 | 保持 set/get 结构一致。 |
 | 7 | P2 | Cloud / Device | 查询外观配置。 | Draft `software.config`（target: `"launcher"`） | `software.getConfig(target: "launcher")`。 | displayName, panelLayout, autoHidePanel, autoHideDelay。 | 草案 `workspace/protocol/software/software.config.md` v0.1；转 Stage 20 补 target 枚举确认。 |
 | 8 | P2 | Cloud / Device | 查询更新策略。 | Draft `software.updatePolicy`（target: `"launcher"`） | `software.getUpdatePolicy(target: "launcher")`。 | updateMode, schedule, channel, conditions。 | 草案 `workspace/protocol/software/software.updatePolicy.md` v0.1；转 Stage 20 补 `updateMode` 枚举首批值。 |
-| 9 | P2 | Cloud / Device | 查询计划任务配置。 | Draft `system.lifecycle` | 请求为空。 | shutdown/reboot enabled, time, days。 | system.lifecycle v0.8 已有 get/setRebootSchedule 和 get/setShutdownSchedule。 |
+| 9 | P2 | Cloud / Device | 查询计划任务配置。 | 已采纳 `system.lifecycle` | 请求为空。 | shutdown/reboot enabled, time, days。 | system.lifecycle v0.8 已有 get/setRebootSchedule 和 get/setShutdownSchedule。 |
 | 10 | P2 | Cloud | 比对配置差异，按需下发更新。 | 非 protocol — Cloud 本地逻辑 | 比对查询结果与云端存储。 | 决定是否需要下发 set 操作。 | 差异下发走对应 set 方法。 |
 | 11 | P3 | Device / Cloud | 设备请求注册码。 | Draft `device.enrollment` — `device.getPairingCode` | `{ refresh: false, purpose: "initial_enrollment" }`；方向 Device → Server。 | `{ code, expiresAt, expiresInSeconds: 1800, state: "available" }`。 | 草案 `workspace/protocol/device/device.enrollment.md` v0.1；`expiresInSeconds` 来自 legacy 实测不可省略。 |
 | 12 | P3 | User / Console | 用户在云端输入注册码。 | 非 protocol — Console 本地 UI | 用户输入注册码。 | Console 提交注册请求。 | 注册码过期或无效时提示用户。 |
@@ -190,7 +192,7 @@ sequenceDiagram
 | 16 | P4 | User / Console / Cloud / Device | 全量同步播放列表。 | Draft `signage.playlist` | `playlists[]`，含日期/时间/星期、items、settings。 | 播放器替换当前配置。 | 第二次全量下发删除缺失项。 |
 | 17 | P4 | Device / Cloud | 刷新播放项资源 URL。 | Draft `signage.playlist` | `{ itemId }`，返回 `url` 或 `urls`、`expiresAt`。 | 设备获得新资源 URL。 | URL refresh method 归属 signage.playlist。 |
 | 18 | P4 | User / Console / Cloud / Device | 设置外观配置。 | Draft `software.config`（target: `"launcher"`） | `software.setConfig(target: "launcher", config: { appearance: { panelLayout, autoHidePanel, autoHideDelay } })`。partial update 语义。 | 返回完整 `SoftwareConfig`；触发 `software.configChanged` 事件。 | 外观字段包裹在 `appearance` 子对象中；草案 `software.config` v0.1。 |
-| 19 | P4 | User / Console / Cloud / Device | 设置重启关机计划。 | Draft `system.lifecycle` | shutdown/reboot enabled, time, days。 | 设备计划保存。 | system.lifecycle v0.8 已有 schedule 方法。 |
+| 19 | P4 | User / Console / Cloud / Device | 设置重启关机计划。 | 已采纳 `system.lifecycle` | shutdown/reboot enabled, time, days。 | 设备计划保存。 | system.lifecycle v0.8 已有 schedule 方法。 |
 | 20 | P4 | User / Console / Cloud / Device | 设置软件更新策略。 | Draft `software.updatePolicy`（target: `"launcher"`） | `software.setUpdatePolicy(target: "launcher", policy: { updateMode, schedule, channel, conditions })`。partial update 语义。 | 返回完整 `SoftwareUpdatePolicy`；触发 `software.updatePolicyChanged` 事件。 | 草案 `workspace/protocol/software/software.updatePolicy.md` v0.1；转 Stage 20 补 `updateMode` 枚举和跨日 window 语义。 |
 
 ## 7. Protocol Details
@@ -216,7 +218,7 @@ sequenceDiagram
 | `signage.playlist` | `GetPlaylistItemUrl` | playlist item URL refresh method | `workspace/protocol/signage/signage.playlist.md` |
 | `software.config`（target: `"launcher"`） | `GetAppearanceConfig`, `SetAppearanceConfig`, `SetDeviceName` | `software.getConfig` / `software.setConfig` / `software.resetConfig` / `software.configChanged` | `workspace/protocol/software/software.config.md` v0.1 |
 | `software.updatePolicy`（target: `"launcher"`） | `GetUpdateConfig`, `SetUpdateConfig` | `software.getUpdatePolicy` / `software.setUpdatePolicy` / `software.resetUpdatePolicy` / `software.updatePolicyChanged` | `workspace/protocol/software/software.updatePolicy.md` v0.1 |
-| `system.lifecycle` | `GetScheduleConfig`, `SetScheduleConfig` | shutdown/reboot schedule | `workspace/protocol/system/system.lifecycle.md` |
+| `system.lifecycle` | `GetScheduleConfig`, `SetScheduleConfig` | shutdown/reboot schedule | `workspace/protocol/system/system.lifecycle.md`（定时计划的 4 个方法已采纳并生成） |
 
 ### 7.3 Legacy Mapping Checklist
 
@@ -235,10 +237,12 @@ sequenceDiagram
 | `GetPlaylistItemUrl` | Device -> Server | `signage.playlist` URL refresh | Drafted only | URL refresh method 归属 signage.playlist。 |
 | `GetAppearanceConfig` | Server <-> Device | `software.getConfig(target: "launcher")` | Drafted only | 草案 `software.config` v0.1；字段嵌套为 `config.appearance.*`。 |
 | `SetAppearanceConfig` | Server <-> Device | `software.setConfig(target: "launcher")` | Drafted only | 同上。旧 flat 字段需 adapter 包装为 `config.appearance.*`。 |
+| `GetGeneralConfig` | Server <-> Device | `software.getConfig(target: "launcher")`（字段 `kioskMode`） | Adopted/generated | 证据文档未收录、AXDP 文档标注“未研发”；平台已实现同步逻辑、产品确认行为属实，纳入本 flow。出处：平台仓库 aw-saas-platform 的 device-sdk 契约和指令说明文档。 |
+| `SetGeneralConfig` | Server <-> Device | `software.setConfig(target: "launcher")`（字段 `kioskMode`） | Adopted/generated | 同上。kioskMode 值实际变化后，设备先回成功响应和 `software.configChanged` 事件，再自行重启。 |
 | `GetUpdateConfig` | Server <-> Device | `software.getUpdatePolicy(target: "launcher")` | Drafted only | 草案 `software.updatePolicy` v0.1；旧 `autoUpdate`(bool) → `updateMode`(enum)。 |
 | `SetUpdateConfig` | Server <-> Device | `software.setUpdatePolicy(target: "launcher")` | Drafted only | 同上。旧 `true` → `"auto"`，`false` → `"manual"`。 |
-| `GetScheduleConfig` | Server <-> Device | `system.getRebootSchedule` / `system.getShutdownSchedule` | Drafted only | system.lifecycle v0.8 已覆盖；补 legacy 字段映射。 |
-| `SetScheduleConfig` | Server <-> Device | `system.setRebootSchedule` / `system.setShutdownSchedule` | Drafted only | system.lifecycle v0.8 已覆盖；补 legacy 字段映射。 |
+| `GetScheduleConfig` | Server <-> Device | `system.getShutdownSchedule` + `system.getRebootSchedule` | Adopted/generated | 已采纳并生成；legacy 字段映射已补：enabled、time、days 直传，shutdown 对 shutdownSchedule，reboot 对 rebootSchedule。 |
+| `SetScheduleConfig` | Server <-> Device | `system.setShutdownSchedule` + `system.setRebootSchedule`（先关机后重启） | Adopted/generated | 已采纳并生成；legacy 字段映射已补：enabled、time、days 直传，shutdown 对 shutdownSchedule，reboot 对 rebootSchedule；SetScheduleConfig 拆成先 `system.setShutdownSchedule` 后 `system.setRebootSchedule`，两次 set 不保证原子、失败可重试；对调两条计划的时间时分三步：先把关机计划设为不启用，再设重启计划，最后把关机计划设为启用。 |
 
 ### 7.4 Drafted Protocol Gaps
 
@@ -273,7 +277,7 @@ sequenceDiagram
 ## 9. Acceptance Gates
 
 - 证据文档中 17 个已研发指令全部有 AXTP 覆盖结论（其中 KeepAlive 2 个由 Core 替代，15 个有明确 AXTP 映射）。
-- 14 个未研发指令不在本 flow 中出现。
+- 14 个未研发指令不在本 flow 中出现；例外：GetGeneralConfig / SetGeneralConfig 在证据文档中未收录、AXDP 文档标注“未研发”，但平台已实现同步逻辑、产品确认行为属实，已纳入本 flow（出处：平台仓库 aw-saas-platform 的 device-sdk 契约和指令说明文档）。
 - KeepAlive 在 flow 中标注为"由 Core heartbeat 替代"，不保留为业务指令。
 - 配置同步阶段（阶段 2）独立且完整：7 项查询 + 差异比对 + 按需下发。
 - 设备注册阶段（阶段 3）独立且完整：获取注册码 → 用户输入 → 设置注册状态 → 验证。

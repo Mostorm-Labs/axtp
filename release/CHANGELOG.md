@@ -4,6 +4,160 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.23.0
+
+### Protocol
+
+- Adds timed reboot and shutdown schedules to the `system` domain, all
+  draft: `system.getRebootSchedule` (0x0301), `system.setRebootSchedule`
+  (0x0302), `system.getShutdownSchedule` (0x0303) and
+  `system.setShutdownSchedule` (0x0304). A get returns the stored
+  schedule in its stored form, or the factory default schedule when
+  nothing has been configured.
+- A set fully replaces the schedule and is idempotent; it returns the
+  validated stored schedule. There is no cancel method: a schedule is
+  disabled by setting `enabled` to `false` with the complete schedule in
+  the payload.
+- Adds event `system.lifecycleStateChanged` (0x0301, draft, severity
+  info). It is emitted only when the stored schedule actually changes:
+  `reason` is `schedule_updated` for a set and `restore_default` for a
+  factory restore. A set that leaves the stored schedule unchanged emits
+  nothing.
+- Adds `kioskMode` to `LauncherConfig`. When it is enabled the launcher
+  occupies the foreground and desktop UI elements such as the start menu
+  and desktop icons are hidden.
+- `software.setConfig` and `software.resetConfig` restart the device when
+  the stored `kioskMode` value changes, after sending the success
+  response and emitting `software.configChanged`.
+- `SignageSetPlaylistConfigParams.playlists`: an empty array now means
+  that no playlist is configured and the device enters the no-playlist
+  state. It previously returned `INVALID_ARGUMENT`.
+
+### Registry
+
+- Adds `contract/registry/domains/system/domain.yaml`: the four schedule
+  methods (request/response, `bitOffset` 0-3, `since` 1.0.0, json and
+  tlv), the `system.lifecycleStateChanged` event (`bitOffset` 0) and
+  capability `system.lifecycle` (0x0301, draft). The get methods declare
+  `SUCCESS`, `NOT_SUPPORTED` and `INTERNAL_ERROR`; the set methods add
+  `INVALID_ARGUMENT`, `INVALID_STATE` and `PERMISSION_DENIED`.
+- `SystemSchedule` has the required `enabled`, `triggerType` (enum, only
+  `weekly`) and `trigger`. `SystemWeeklyTrigger` has the required `time`
+  (`HH:mm`) and `days` (1-7, 1 is Monday, no duplicates, may be empty)
+  and the optional `timezone` (IANA ID). An omitted timezone is stored as
+  omitted and means the device local timezone.
+- `SystemLifecycleCapability` has the required `supportsRebootSchedule`,
+  `supportsShutdownSchedule` and `supportedTriggerTypes`.
+- Updates `contract/registry/domains/software/domain.yaml`:
+  `LauncherConfig` adds the optional field `kioskMode` (0x03, bool,
+  default false) and `SoftwareConfigCapability` adds the optional field
+  `restartOnChangeFields` (0x04, string array). The descriptions of
+  `software.setConfig` and `software.resetConfig` state the restart
+  rule; the `SoftwareConfig` descriptions add `kioskMode`.
+- Updates `contract/registry/domains/signage/domain.yaml`: rewords the
+  `playlists` description of `SignageSetPlaylistConfigParams`.
+- Existing method IDs, `bitOffset`s, field IDs, names, statuses and
+  `since` values are unchanged; no error code is added or changed.
+  Generated artifacts are refreshed via the generator only.
+
+### Schemas
+
+- Adds `SystemSetRebootScheduleParams`,
+  `SystemSetShutdownScheduleParams`, `SystemRebootScheduleResult`,
+  `SystemShutdownScheduleResult`, `SystemSchedule`, `SystemWeeklyTrigger`,
+  `SystemLifecycleStateChangedEvent` and `SystemLifecycleCapability`.
+- `SystemLifecycleStateChangedEvent` carries the required `changedFields`
+  (`rebootSchedule` / `shutdownSchedule`) and the optional `source`,
+  `reason`, `stateRevision`, `rebootSchedule` and `shutdownSchedule`
+  (post-change snapshots).
+- `LauncherConfig` adds `kioskMode` (fieldId 3, optional bool).
+  `SoftwareConfigCapability` adds `restartOnChangeFields` (fieldId 4,
+  optional string array, currently `kioskMode`).
+- `SignageSetPlaylistConfigParams.playlists` is a description-only
+  change: a non-empty array fully replaces the configuration, each
+  playlist in it MUST contain at least one item, and an empty `items`
+  array returns `INVALID_ARGUMENT`.
+- No field is removed, renumbered or made required.
+
+### Conformance
+
+- Refreshes the generator protocol snapshots
+  (`protocol.generated.json` / `protocol.generated.md`) for the new
+  system facts and the updated descriptions. No new conformance cases or
+  test vectors cover the schedule methods or `kioskMode`. The flow
+  documents record the added test focus (factory default and
+  full-replacement get/set, `INVALID_ARGUMENT` / `INVALID_STATE` cases,
+  event reconciliation, kiosk query and set mapping); the signage
+  playlist draft adds the clear-playlists success and error cases.
+
+### Migration
+
+- No existing method ID, field ID or error code value changes, and no
+  field is removed or made required. The new methods, event, capability
+  and fields are additive.
+- Two existing draft methods change behavior: `software.resetConfig`
+  can restart the device, and an empty `playlists` array no longer
+  returns `INVALID_ARGUMENT`. Both are described below.
+- Callers that change `kioskMode` must expect the device to restart: the
+  connection drops after the success response and
+  `software.configChanged`. They MUST call `software.getConfig` after
+  reconnecting to confirm and MUST NOT rely on the connection staying
+  up. No restart happens when the value is unchanged.
+- `software.resetConfig` previously did not reboot the device. It now
+  restarts the device when the restored value changes `kioskMode`, so a
+  caller that resets the launcher config on a device where kiosk mode
+  is enabled must expect the same restart and disconnect.
+- Devices that do not support kiosk mode MUST reject a request that sets
+  `kioskMode` with `NOT_SUPPORTED`, storing none of the request's
+  fields, and omit the field from results; a device that does not list
+  `kioskMode` in `restartOnChangeFields` does not support kiosk mode.
+  Devices SHOULD rate-limit restarts caused by `kioskMode` and MUST
+  reject a change that would exceed the limit with `INVALID_STATE`,
+  storing none of the request's fields. Changing `kioskMode` requires a
+  caller authorized to configure the launcher, otherwise
+  `PERMISSION_DENIED`.
+- The schedule methods return `NOT_SUPPORTED` when the device does not
+  support them, and a set returns `PERMISSION_DENIED` when the caller is
+  not authorized. A time that does not match `HH:mm`, a `days` value
+  outside 1-7 or duplicated, or an invalid IANA timezone returns
+  `INVALID_ARGUMENT` without storing.
+- A set that makes the two enabled schedules resolve to the same instant
+  in their effective timezones returns `INVALID_STATE` and stores
+  nothing. If the two schedules still fire at the same instant for
+  another reason (for example a local panel change), the device executes
+  only the reboot and skips that shutdown occurrence. To swap their fire
+  times: disable the shutdown schedule, set the reboot schedule, then
+  re-enable the shutdown schedule; the two set calls are not atomic.
+- Devices SHOULD rate-limit schedule-triggered actions with a
+  product-defined minimum interval, and SHOULD let a new or changed
+  schedule fire only after a product-defined lead time has elapsed since
+  it was stored; the occurrence that exceeds the limit is skipped.
+- After a scheduled shutdown the device stays off. AXTP does not define
+  scheduled power-on in this release.
+- An empty `playlists` array now clears the configuration and emits
+  `signage.playlistConfigChanged` instead of returning
+  `INVALID_ARGUMENT`. `playlists` is still required, so omitting it
+  does not clear anything; callers that relied on an empty array being
+  rejected must handle the success path.
+
+### Runtime Impact
+
+- Runtimes that implement `system.lifecycle` MUST persist the schedules
+  and the last-executed marker across restarts and power loss, MUST
+  serialize validation and storage of set requests, and evaluate fire
+  times as calendar times in the effective timezone: a time that does
+  not exist on a day (DST spring-forward) is skipped, a time that occurs
+  twice (fall-back) fires at its first occurrence, and a missed time is
+  not executed retroactively.
+- The stored `kioskMode` value MUST persist across device restarts. A
+  `kioskMode` change restarts the device and disconnects the client: the
+  runtime MUST send the success response and `software.configChanged`
+  before restarting.
+- Runtime implementations targeting the `system`, `software` or
+  `signage` domains must bind this exact spec tag. The schedule methods,
+  event and capability are additive: runtimes that do not implement them
+  need no change for those facts.
+
 ## spec/v0.22.0
 
 ### Protocol

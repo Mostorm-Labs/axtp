@@ -20,6 +20,26 @@
       "idHex": "0x0102"
     },
     {
+      "id": 769,
+      "bitOffset": 0,
+      "name": "system.lifecycleStateChanged",
+      "domain": "system",
+      "status": "draft",
+      "description": "Emitted only when the stored reboot or shutdown schedule actually changes; a set that leaves the stored schedule unchanged emits nothing. reason is schedule_updated for set-triggered changes and restore_default for factory restore. The event carries the post-change schedule snapshot so callers can reconcile without an extra get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "eventSchema": "SystemLifecycleStateChangedEvent",
+      "severity": "info",
+      "trigger": [
+        "system.setRebootSchedule",
+        "system.setShutdownSchedule"
+      ],
+      "capabilities": [
+        "system.lifecycle"
+      ],
+      "idHex": "0x0301"
+    },
+    {
       "id": 1026,
       "bitOffset": 0,
       "name": "firmware.updateProgressReported",

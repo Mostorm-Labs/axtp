@@ -5,12 +5,12 @@ generated: true
 domain: signage
 feature: signage.playlist
 registry: ../../../../contract/registry/domains/signage/domain.yaml
-lastReviewed: 2026-09-15
+lastReviewed: 2026-12-08
 ---
 
 # AXTP signage.playlist 协议草案
 
-版本：v1.6（已采纳）
+版本：v1.7（已采纳）
 
 归属域：`signage`（DomainId `0x0D`）
 
@@ -57,7 +57,7 @@ signage domain 区段 `0x0D00-0x0DFF`（DomainId `0x0D`）；method/event/capabi
 
 | 草案候选业务码 | 采纳后的正式错误码 | 说明 |
 |---|---|---|
-| `SIGNAGE_PLAYLIST_EMPTY` | `INVALID_ARGUMENT`（0x000A） | 空播放列表 / 空播放项数组 → 参数非法。 |
+| `SIGNAGE_PLAYLIST_EMPTY` | `INVALID_ARGUMENT`（0x000A） | 播放列表 `items` 为空数组 → 参数非法（`playlists` 本身可为空，空表示清空）。 |
 | `SIGNAGE_PLAYLIST_ITEM_NOT_FOUND` | `NOT_FOUND`（0x000C） | itemId 不存在。 |
 | `SIGNAGE_PLAYLIST_URL_EXPIRED` | `NOT_FOUND`（0x000C） | 资源 URL 已过期不可刷新。 |
 
@@ -181,6 +181,14 @@ registry YAML 中 schema 名加 `Signage`/`Playlist` 前缀以保证全局唯一
 - **Capability 决策**：`SignagePlaylistCapability` 不新增 `supportsItemRefresh` 字段——device-sdk 能力面无此确认事实（仅有 `supportsUrlRefresh`），Stage 40 只写确认事实；方法可用性按标准回退（不支持时返回 `NOT_SUPPORTED`）。如产品需要独立开关，走后续 amendment。
 - **YAML target**：`contract/registry/domains/signage/domain.yaml`。
 
+### A5 2026-12-08 · 放宽 setPlaylistConfig 空 playlists 约束（空数组清空）
+
+- **变更**：`SignageSetPlaylistConfigParams.playlists`（0x01）description 由「Playlist objects. MUST be non-empty; an empty array returns INVALID_ARGUMENT.」改为「Playlist objects. An empty array means no playlist is configured and the device enters the no-playlist state; a non-empty array fully replaces the configuration. Each playlist present in the array MUST contain at least one item; an empty items array returns INVALID_ARGUMENT.」——空 `playlists` 数组从失败路径改为成功路径（清空语义）；数组内每个播放列表的 `items` 必须非空的约束保留不变。草案对应位置同步修订：§「错误码决策」表、§3.3 参数表（新增空数组清空成功路径说明）、§3.3.3 失败示例 B（改为 `items` 为空）、§3.3.5 错误表、§6.2 参数表、§8 错误表与采纳决策、§9.1 映射行与空数组清空映射、§10 Conformance、§11 测试要点。
+- **理由**：AXTP 侧给 `playlists` 加的「必须非空」约束是写多了的（平台契约没有非空约束，见 §9.1 的空数组清空映射）；清空播放列表是设备管理迁移（AXDP → AXTP）需要无损表达的能力。空数组下发即全量清空，与全量替换语义一致，调用方可用 `getPlaylistConfig` 对账。
+- **兼容性**：draft 阶段放宽（非破坏）——原本返回 `INVALID_ARGUMENT` 的输入（空数组）变为合法成功路径；非空数组的全量替换行为不变；`items` 必须非空（空 `items` 仍返回 `INVALID_ARGUMENT`）保留。capability 事实 status 均为 `draft`，零设备实现，无 signage conformance / test vectors，无 SDK 消费者。
+- **不变量**：method/event/capability ID 与 bitOffset、全部 fieldId、schema 名、错误码复用 common 决策、`PlaylistConfigChangedEvent.reason` 枚举（`set_config` / `reset_config`）均不变；空数组清空复用 `set_config` reason；空状态呈现仍归 `signage.playback`（§2.1 `[REVIEW-ASK]` 不变）。
+- **YAML target**：`contract/registry/domains/signage/domain.yaml`（仅 `SignageSetPlaylistConfigParams.playlists` description 一处）。
+
 ### Follow-up 登记（非本次范围）
 
 - 全仓库约 130 个 `type: enum` 字段缺 `enum:` 列表（audio 37 / network 37 / video 25 / device 14 / firmware 8 / software 5），generator 已加警告级报告；后续全域补全后再将硬校验写入 50-tooling validate-sources MUST 清单。
@@ -192,6 +200,7 @@ registry YAML 中 schema 名加 `Signage`/`Playlist` 前缀以保证全局唯一
 
 **变更历史：**
 
+- **v1.7** — Stage 40 `40-amend-adopted-protocol` 修订（见「Amendment History」A5）：(1) 放宽 `SignageSetPlaylistConfigParams.playlists` 的非空约束，空数组表示清空播放列表（设备进入无播放列表状态，空状态呈现仍归 `signage.playback`），`items` 必须非空保留；(2) 空数组清空复用事件 `reason: set_config`，`playlistConfigChanged` 的 reason 枚举不变；(3) 草案里把空 `playlists` 当失败用例的地方改为只针对空 `items`，§9.1 新增 `SetPlaylistConfig {playlists: []}` 的映射；(4) 兼容性：draft 阶段放宽，原本返回 `INVALID_ARGUMENT` 的空数组变为合法成功路径，既有 ID / bitOffset / fieldId / 错误码不变；(5) generated 产物由 `50-generate-axtp-protocol` 重跑生效。
 - **v1.6** — Stage 40 `40-amend-adopted-protocol` 修订（见「Amendment History」A4）：(1) `PlaylistItem.type` 新增 `powerbi`（PowerBI Dashboard 嵌入），新增 per-type schema `PowerBiItemSettings`（5 字段全必填：`groupId` / `dashboardId` / `embedUrl` / `token` / `expiresAt`；`token` 为 AAD access token 敏感凭证、仅经 RPC 通道传输且不得写日志，`expiresAt` 恒有值）；(2) 新增 `signage.getPlaylistItem`（`0x0D06` / bitOffset 5）播放项整体刷新方法，params `{ itemId }`、result `{ item }`，设备在资源临期时主动调用并整项替换本地播放项，powerbi MUST 走此通道；(3) `getPlaylistItemUrl` 明确不支持 powerbi（返回 `NOT_SUPPORTED`，与 `clock` 同类排除），`GetPlaylistItemUrlResult` 枚举保持 4 值；(4) 兼容性：draft 阶段非破坏纯新增，既有 ID / bitOffset / fieldId / 错误码不变；(5) 依据 device-sdk v1.6.0 契约同步；generated 产物由 `50-generate-axtp-protocol` 重跑生效。
 - **v1.5** — Stage 40 `40-amend-adopted-protocol` 修订（见「Amendment History」A1/A2/A3）：(1) A1——registry YAML 4 个 enum 字段补正式 `enum:` 列表（`PlaylistItem.type` / `Playlist.type` / 事件 `reason` / `GetPlaylistItemUrlResult.type`），2 处 `supportedItemTypes` 措辞对齐；(2) A2——聚合类型 `PlaylistItemSettings` 拆分为 5 个 per-type settings schema（`ImageItemSettings` 等，每类型内 required 语义恢复、fieldId 从 0x01 连续重排），`settings` 字段新增 `variants: {discriminator: type, mapping}` 判别绑定机制（generator 新机制 + specs/40-codec.md 规范性条款），聚合类型删除；(3) A3——`UnsplashPhoto` 的扁平 `userName`/`userLink` 对齐为嵌套 `user` 对象（新类型 `UnsplashUser`），修正采纳时草案↔registry 结构偏差；(4) 兼容性判定为 draft 阶段 breaking correction（零实现、无 conformance vectors）；method/event/capability ID、bitOffset、父级字段 ID 全部不变；(5) generated 产物由 `50-generate-axtp-protocol` 重跑生效。
 - **v1.4** — Stage 30 adopt-protocol-draft 采纳冻结（业务语义、schema、错误码、legacy 映射均不变）：(1) 新增 `## 采纳记录 (Adoption)` 节，记录已分配 ID（capability `0x0D01` / methods `0x0D01-0x0D05` / event `0x0D01`）、schema 名映射、命名与附录差异说明、后续约束；(2) 错误码决策——候选业务码 `SIGNAGE_PLAYLIST_*` 不新增，统一复用 common（`INVALID_ARGUMENT` / `NOT_FOUND`），signage 错误区段 `0x0D00-0x0DFF` 保持空；(3) 固化 `playlists` 可选、`sort` 同 playlist 内唯一、`duration > 0`、reset 无参；(4) 方法/事件速览表补 methodId/eventId 列并标记 `[REVIEW-ADOPTED]`，§8 错误表、§0/§10 readiness 同步更新；(5) registry YAML 已写入 `registry/domains/signage/domain.yaml`，generated 产物待 `50-generate-axtp-protocol` 重跑。
@@ -477,7 +486,9 @@ success:
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `playlists` | `Playlist[]` | yes | see `Playlist` schema | none | 播放列表配置数组。非空。 |
+| `playlists` | `Playlist[]` | yes | see `Playlist` schema | none | 播放列表配置数组。可为空，空表示清空播放列表。 |
+
+> **空数组清空**：`playlists` 为空数组时请求成功，语义为清空播放列表：设备进入无播放列表状态（空状态呈现见 §2.1，归 `signage.playback`），返回标准 success（无 result body）；随后 `getPlaylistConfig` 返回空数组；触发 `signage.playlistConfigChanged`（`reason: "set_config"`）。`playlists` 为空不再返回 `INVALID_ARGUMENT`；数组内某个播放列表的 `items` 为空仍返回 `INVALID_ARGUMENT`；其余既有的参数校验不变（scheduled 时间约束、`sort` 重复、`settings` 字段非法等，见 §3.3.5）。`playlists` 是必填字段，省略它不等于清空，省略时按缺少必填字段处理；清空必须显式传空数组。
 
 #### 3.3.2 返回结果 Result
 
@@ -705,7 +716,7 @@ error:
 }
 ```
 
-失败示例 B — `playlists` 为空数组（候选业务码 `SIGNAGE_PLAYLIST_EMPTY`，示例借用 common `INVALID_ARGUMENT` 并写入 `candidateError`，见 §8 双轨制说明）：
+失败示例 B — 某播放列表 `items` 为空数组（候选业务码 `SIGNAGE_PLAYLIST_EMPTY`，示例借用 common `INVALID_ARGUMENT` 并写入 `candidateError`，见 §8 双轨制说明）：
 
 ```json
 {
@@ -713,8 +724,9 @@ error:
   "status": {
     "ok": false,
     "code": 10,
-    "msg": "Playlists array must not be empty.",
+    "msg": "Playlist items array must not be empty.",
     "details": {
+      "field": "playlists[0].items",
       "candidateError": "SIGNAGE_PLAYLIST_EMPTY"
     }
   }
@@ -768,7 +780,7 @@ error:
 |---|---|---|
 | `SUCCESS` | 0x0000 | 全量替换成功，触发 `playlistConfigChanged`。 |
 | `INVALID_ARGUMENT` | 0x000A | scheduled 时间区间约束违反（见 `Playlist` schema）；播放项 `settings` 字段非法（含 `powerbi` 的 5 个必填字段缺失或超长）。 |
-| `SIGNAGE_PLAYLIST_EMPTY` | TBD | `playlists` 为空数组，或某播放列表 `items` 为空。 |
+| `SIGNAGE_PLAYLIST_EMPTY` | TBD | 某播放列表 `items` 为空（`playlists` 本身可为空，空表示清空，不报错）。 |
 | `NOT_SUPPORTED` | 0x0003 | 设备不支持 `signage.playlist` 能力或当前模式不可写。 |
 | `PERMISSION_DENIED` | 0x0009 | 调用方无权修改播放列表配置。 |
 
@@ -1304,7 +1316,7 @@ Capability name: `signage.playlist`。
 
 | 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `playlists` | `Playlist[]` | yes | see `Playlist` | none | 播放列表配置数组。非空。 |
+| `playlists` | `Playlist[]` | yes | see `Playlist` | none | 播放列表配置数组。可为空，空表示清空播放列表。 |
 
 #### `GetPlaylistItemUrlParams`
 
@@ -1558,7 +1570,7 @@ Capability name: `signage.playlist`。
 }
 ```
 
-读法：`setPlaylistConfig` 成功仅返回 success status（无 result body），调用方通过本事件确认落地；若事件 payload 省略 `playlists`，调用方应调用 `signage.getPlaylistConfig` 校准。校验失败（如 §3.3.3 scheduled 约束 / 空列表 error 示例）不会走到 Step 4/5，直接返回错误且不触发事件。
+读法：`setPlaylistConfig` 成功仅返回 success status（无 result body），调用方通过本事件确认落地；若事件 payload 省略 `playlists`，调用方应调用 `signage.getPlaylistConfig` 校准。校验失败（如 §3.3.3 scheduled 约束 / 播放项 `items` 为空 error 示例）不会走到 Step 4/5，直接返回错误且不触发事件。
 
 ### 7.2 场景：资源 URL 即将过期，设备主动 Pull 刷新
 
@@ -1659,13 +1671,13 @@ Capability name: `signage.playlist`。
 
 | Error | Code | 类别 | 说明 | Review |
 |---|---|---|---|---|
-| `INVALID_ARGUMENT` | 0x000A | common | 参数校验失败：scheduled 时间约束违反、播放项 `settings` 字段非法、播放列表数组为空、播放项数组为空、`sort` 在同一 playlist 内重复。 | [REVIEW-ADOPTED] |
+| `INVALID_ARGUMENT` | 0x000A | common | 参数校验失败：scheduled 时间约束违反、播放项 `settings` 字段非法、播放项数组为空、`sort` 在同一 playlist 内重复。 | [REVIEW-ADOPTED] |
 | `NOT_SUPPORTED` | 0x0003 | common | 操作不支持当前播放项类型（如 `clock` 或 `powerbi` 调用 `getPlaylistItemUrl`）或设备不支持 `signage.playlist` 能力。 | [REVIEW-ADOPTED] |
 | `PERMISSION_DENIED` | 0x0009 | common | 调用方无权修改播放列表配置（`setPlaylistConfig`）。 | [REVIEW-ADOPTED] |
 | `INTERNAL_ERROR` | 0x000E | common | 设备内部错误（`getPlaylistCapabilities` / `getPlaylistConfig` / `resetPlaylistConfig` 执行失败）；对 `getPlaylistItem` 亦承载对端生成刷新资源失败（如 PowerBI embed token 签发失败，设备 SHOULD 稍后重试）。 | [REVIEW-ADOPTED] |
 | `NOT_FOUND` | 0x000C | common | 指定资源不存在：`getPlaylistItemUrl` / `getPlaylistItem` 的 `itemId` 不存在于当前播放列表、资源 URL 已过期且无法刷新。 | [REVIEW-ADOPTED] |
 
-> 采纳决策：候选业务码 `SIGNAGE_PLAYLIST_EMPTY` / `SIGNAGE_PLAYLIST_ITEM_NOT_FOUND` / `SIGNAGE_PLAYLIST_URL_EXPIRED` **不新增为独立业务码，统一复用 common 错误码**（见上方「采纳记录」错误码决策表）。signage domain 错误码区段 `0x0D00-0x0DFF` 保持空；§3.3.3 / §3.5.3 / §3.6.3 JSON 示例中的 `candidateError` 占位以 common 码为准（空列表→`INVALID_ARGUMENT`，item 不存在/URL 过期→`NOT_FOUND`）。
+> 采纳决策：候选业务码 `SIGNAGE_PLAYLIST_EMPTY` / `SIGNAGE_PLAYLIST_ITEM_NOT_FOUND` / `SIGNAGE_PLAYLIST_URL_EXPIRED` **不新增为独立业务码，统一复用 common 错误码**（见上方「采纳记录」错误码决策表）。signage domain 错误码区段 `0x0D00-0x0DFF` 保持空；§3.3.3 / §3.5.3 / §3.6.3 JSON 示例中的 `candidateError` 占位以 common 码为准（空 `items`→`INVALID_ARGUMENT`，item 不存在/URL 过期→`NOT_FOUND`）。
 
 > 通用错误码数值取自 `registry/error/error_code.yaml`。业务域错误 `SIGNAGE_PLAYLIST_*` 落点在业务域区段 `0x0600-0x15FF`，编号 `TBD after adoption`，由 registry 采纳时分配。
 
@@ -1695,7 +1707,7 @@ Legacy Server → Device，请求 `{ playlists: [...] }`，响应 `{ ok: true }`
 
 | Legacy 字段 | 类型 | AXTP 字段 | 类型 | 转换说明 |
 |---|---|---|---|---|
-| `playlists` | Array | `playlists` | `Playlist[]` | 直传。AXTP 增加 UUID format、非空、scheduled 时间约束等校验规则。 |
+| `playlists` | Array | `playlists` | `Playlist[]` | 直传。AXTP 增加 UUID format、scheduled 时间约束等校验规则。空数组表示清空（见下方「空数组清空映射」）。 |
 | `playlists[].id` | String | `id` | string (UUID) | 直传。AXTP 增加 UUID format 约束。 |
 | `playlists[].type` | String (`default`/`scheduled`) | `type` | enum | 直传。枚举值不变。 |
 | `playlists[].startDate` | String (date) | `startDate` | string (date) | 直传。仅 `scheduled` 类型。 |
@@ -1710,6 +1722,8 @@ Legacy Server → Device，请求 `{ playlists: [...] }`，响应 `{ ok: true }`
 | `playlists[].items[].sort` | Number | `sort` | uint32 | 直传。默认 0。 |
 | `playlists[].items[].settings` | Object | `settings` | per-type settings（`ImageItemSettings` 等 6 种，由 `type` 经 `variants` 判别；含 AXTP-only 的 `PowerBiItemSettings`，Adapter 不需处理） | 按 `type` 区分结构。字段 1:1 映射。 |
 | *(none)* | — | *(AXTP 无额外字段)* | — | — |
+
+**空数组清空映射**：Legacy `SetPlaylistConfig` 请求 `{ playlists: [] }` → AXTP `signage.setPlaylistConfig` 请求 `{ playlists: [] }`（Server → Device）。空数组表示清空播放列表：设备进入无播放列表状态（空状态呈现归 `signage.playback`），返回标准 success；随后 `signage.getPlaylistConfig` 返回空数组；触发 `signage.playlistConfigChanged`（`reason: "set_config"`，`playlists` 载荷可为空数组或省略）。依据：Legacy 契约（平台仓库 aw-saas-platform 的 device-sdk 契约）里 `playlists` 是普通数组、没有非空约束；平台的批量设置接口对空列表不报错，并会下发空数组；AXTP 方已于 2026-12-08 确认放宽。本仓库的证据文档（NearHub-Launcher 数字标牌设备管理通用管理命令，见 §9.0 证据源文件）把该字段标为 Non-empty，与此不一致，以用户确认和平台契约为准。
 
 **Legacy `slideshow` 类型废弃说明** `[REVIEW-RESOLVED]`：AXTP 不保留 `slideshow` 播放项类型。Legacy `slideshow` 由 Adapter 映射为 AXTP `image` 类型（settings schema 为 `ImageItemSettings`）。以下子表展示 `settings` 字段级转换：
 
@@ -1836,7 +1850,7 @@ Legacy Device → Server，请求 `{ itemId }`，响应 `{ url / urls, expiresAt
 | Registry YAML | **adopted** — `registry/domains/signage/domain.yaml` 已写入（capability `0x0D01` / methods `0x0D01-0x0D06` / event `0x0D01`） |
 | Generated docs | **已生成** — `contract/protocol/axtp.protocol.yaml` 与 `contract/generated/*` / `contract/mcp/*` 已由 `50-generate-axtp-protocol` 重跑并随本修订入库（真实产物路径为 `contract/generated/*`，草案早期表述中的 `docs/generated/*` 为旧路径）。 |
 | Method / event IDs | 已分配：见上方「采纳记录」 |
-| Conformance | 采纳后需覆盖：全量同步（含 powerbi 项）、查询、恢复默认、URL 刷新（4 种类型）、播放项整项刷新（powerbi token 刷新）、clock / powerbi 类型调 `getPlaylistItemUrl` 返回 NOT_SUPPORTED、scheduled 时间约束、空列表 / `sort` 重复 / item 不存在错误、事件触发。 |
+| Conformance | 采纳后需覆盖：全量同步（含 powerbi 项）、查询、恢复默认、URL 刷新（4 种类型）、播放项整项刷新（powerbi token 刷新）、clock / powerbi 类型调 `getPlaylistItemUrl` 返回 NOT_SUPPORTED、scheduled 时间约束、空 `items` 报错 / 空 `playlists` 清空成功 / `sort` 重复 / item 不存在错误、事件触发。 |
 
 ---
 
@@ -1850,7 +1864,8 @@ Legacy Device → Server，请求 `{ itemId }`，响应 `{ url / urls, expiresAt
 | URL refresh | `image`/`video`/`website`/`unsplash` 类型返回对应 `type`+`settings`；`clock` / `powerbi` 类型返回 `NOT_SUPPORTED`；不存在 item 返回 `SIGNAGE_PLAYLIST_ITEM_NOT_FOUND`。 |
 | powerbi refresh | `setConfig` 含 powerbi 项（5 字段全必填）；token 临期时 `getItem` 返回新 `token` + `expiresAt` 的完整播放项，设备整项替换（`embedUrl` 不变）；`getItemUrl` 对 powerbi 返回 `NOT_SUPPORTED`。 |
 | event | `setConfig`/`resetConfig` 成功后触发 `playlistConfigChanged`；失败请求不触发事件。 |
-| error path | 空播放列表（`SIGNAGE_PLAYLIST_EMPTY`）、无效参数（`INVALID_ARGUMENT`）、不支持的操作（`NOT_SUPPORTED`）、资源 URL 已过期（`SIGNAGE_PLAYLIST_URL_EXPIRED`）。 |
+| clear playlists | 前置条件：设备原本有播放列表，清空后状态实际发生变化。`setConfig` 下发 `playlists: []` → success；随后 `getConfig` 返回空数组；触发 `playlistConfigChanged`（`reason: "set_config"`），`playlists` 载荷可为空数组或省略；设备进入无播放列表状态（空状态呈现归 `signage.playback`）。对已是空配置的设备重复下发空数组，按 §3.3.6「状态未实际变化」规则 MAY 不重复触发事件。 |
+| error path | 某播放列表 `items` 为空（`SIGNAGE_PLAYLIST_EMPTY`）、无效参数（`INVALID_ARGUMENT`）、不支持的操作（`NOT_SUPPORTED`）、资源 URL 已过期（`SIGNAGE_PLAYLIST_URL_EXPIRED`）。 |
 
 ---
 

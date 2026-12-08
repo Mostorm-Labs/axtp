@@ -65,6 +65,18 @@
       "idHex": "0x0102"
     },
     {
+      "id": 769,
+      "name": "system.lifecycle",
+      "domain": "system",
+      "status": "draft",
+      "description": "Device supports timed reboot and shutdown schedule query, full-replacement set, and schedule change notification.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "type": "object",
+      "schema": "SystemLifecycleCapability",
+      "idHex": "0x0301"
+    },
+    {
       "id": 1025,
       "name": "firmware.update",
       "domain": "firmware",

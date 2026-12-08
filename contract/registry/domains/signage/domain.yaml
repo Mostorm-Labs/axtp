@@ -223,7 +223,7 @@ types:
         type: array
         schema: SignagePlaylist
         required: true
-        description: Playlist objects. MUST be non-empty; an empty array returns INVALID_ARGUMENT.
+        description: Playlist objects. An empty array means no playlist is configured and the device enters the no-playlist state; a non-empty array fully replaces the configuration. Each playlist present in the array MUST contain at least one item; an empty items array returns INVALID_ARGUMENT.
 
   SignageGetPlaylistItemUrlParams:
     kind: object

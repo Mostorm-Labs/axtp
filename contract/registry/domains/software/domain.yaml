@@ -28,7 +28,7 @@ methods:
     status: draft
     bitOffset: 1
     since: 1.0.0
-    description: Set a configuration fragment of a software object using partial update semantics; fields absent from the payload are left unchanged.
+    description: Set a configuration fragment of a software object using partial update semantics; fields absent from the payload are left unchanged. When a changed field requires a restart to take effect (currently LauncherConfig.kioskMode), the device restarts itself after sending the success response and emitting the software.configChanged event.
     rpc_op: request_response
     request_schema: SoftwareSetConfigParams
     response_schema: SoftwareSetConfigResult
@@ -52,7 +52,7 @@ methods:
     status: draft
     bitOffset: 2
     since: 1.0.0
-    description: Restore the runtime configuration of a software object to the current-version defaults for the given target. Only resets the specified software object; system-level factory reset is handled by system.restoreFactorySettings and does not trigger a device reboot.
+    description: Restore the runtime configuration of a software object to the current-version defaults for the given target. Only resets the specified software object; system-level factory reset is handled by system.restoreFactorySettings. Restoring defaults itself does not reboot the device; when the restored value changes kioskMode, the device likewise restarts itself after sending the success response and emitting the software.configChanged event.
     rpc_op: request_response
     request_schema: SoftwareResetConfigParams
     response_schema: SoftwareConfig
@@ -180,7 +180,7 @@ types:
 
   SoftwareConfig:
     kind: object
-    description: Runtime configuration snapshot of a software object. For the launcher target, config carries the LauncherConfig structure (displayName and appearance).
+    description: Runtime configuration snapshot of a software object. For the launcher target, config carries the LauncherConfig structure (displayName, appearance, and kioskMode).
     fields:
       - id: 0x01
         name: target
@@ -192,7 +192,7 @@ types:
         name: config
         type: LauncherConfig
         required: true
-        description: Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName plus appearance); see the LauncherConfig and LauncherAppearance schemas.
+        description: Target-specific configuration fragment. For the launcher target this is the LauncherConfig structure (displayName, appearance, and kioskMode); see the LauncherConfig and LauncherAppearance schemas.
 
   SoftwareSetConfigParams:
     kind: object
@@ -269,6 +269,11 @@ types:
         type: LauncherAppearance
         required: false
         description: Appearance configuration for the launcher panel.
+      - id: 0x03
+        name: kioskMode
+        type: bool
+        required: false
+        description: "Kiosk mode switch. Default is false. Omitted means keep current value on set, or the default on get/reset. When enabled, the launcher occupies the foreground and desktop UI elements such as the start menu and desktop icons are hidden; when disabled, the normal desktop is restored. The stored value MUST persist across device restarts. Whenever the stored value changes, whether via software.setConfig or software.resetConfig, the device applies the change and restarts itself to take effect: it MUST send the success response and emit software.configChanged before restarting, so callers MUST call software.getConfig after reconnecting to confirm and MUST NOT rely on the connection staying up. No restart happens when the value is unchanged, and applying the stored value at startup is not a value change. Devices SHOULD rate-limit restarts caused by this field (product-defined minimum interval) and MUST reject a change that would exceed the limit with INVALID_STATE; a rejected request stores none of its fields. Changing this field requires a caller authorized to configure the launcher; otherwise PERMISSION_DENIED. Devices that do not support kiosk mode return NOT_SUPPORTED for a request that sets it, storing none of the request's fields, and omit it from results."
 
   LauncherAppearance:
     kind: object
@@ -313,6 +318,13 @@ types:
         type: bool
         required: false
         description: Whether reset may restart the software object (not the device). System-level factory reset is handled by system.restoreFactorySettings.
+      - id: 0x04
+        name: restartOnChangeFields
+        type: array
+        array:
+          item_type: string
+        required: false
+        description: LauncherConfig field names whose stored-value change makes the device restart itself after sending the response and the software.configChanged event, whether the change comes from setConfig or resetConfig. Currently kioskMode. A device that does not list kioskMode does not support kiosk mode.
 
   SoftwareGetUpdatePolicyParams:
     kind: object
