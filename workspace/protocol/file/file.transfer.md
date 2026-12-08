@@ -17,8 +17,8 @@ lastReviewed: 2026-06-15
 | 这个能力做什么 | 通用文件上传、下载、分片、校验、断点续传和传输状态。 |
 | 当前状态 | draft |
 | 是否可直接实现 | 否。本文是 protocol draft；正式实现以 registry / generated 为准。 |
-| 主要交互 | RPC + EVENT |
-| 是否使用 STREAM | 否 |
+| 主要交互 | RPC + EVENT + STREAM |
+| 是否使用 STREAM | 是，文件数据通过支持 STREAM 的 Standard Framed 链路传输。 |
 | Registry readiness | partial |
 | Conformance | needed |
 | 主要未决问题 | schema 字段、错误模型、legacy 映射和 conformance case 仍需人工确认。 |
@@ -37,7 +37,7 @@ lastReviewed: 2026-06-15
 | 不包含 | 业务域决定传输什么文件；file 域只负责通用文件数据面和文件传输状态。 |
 | 不包含 | method/event 数值 ID 分配；数值以 contract/registry/generated 为准。 |
 | 不包含 | 未确认旧协议 payload 的稳定映射。 |
-| 数据面 | 本 feature 默认不定义 STREAM payload，所有操作均通过 RPC method/event 完成。 |
+| 数据面 | 业务控制通过 RPC method/event 完成，文件数据复用 AXTP Core STREAM。 |
 
 ## 3. 方法 Methods
 
@@ -543,9 +543,9 @@ Capability name: `file.transfer`。
 | `capability` | string | yes | fixed `file.transfer` | none | capability 名称。 |
 | `supportedTargets` | string[] | no | target id array | omitted | 支持的对象、通道、端口、组件或 scope。 |
 
-## VM33Pro USB Bulk 字段补充
+## 文件传输字段补充
 
-[REVIEW-DRAFT] VM33Pro 分支使用以下新增字段连接现有传输 RPC 与 AXTP Core STREAM。示例遵循 [协议草案约定](../draft-conventions.md)。
+[REVIEW-DRAFT] 以下字段用于将文件传输 RPC 与 [AXTP Core STREAM](../../../specs/20-core.md#stream) 关联。示例遵循 [协议草案约定](../draft-conventions.md)。
 
 | Schema | 新增字段 | 说明 |
 |---|---|---|
@@ -555,10 +555,10 @@ Capability name: `file.transfer`。
 | BeginTransferParams / ResumeTransferParams | `continuous: boolean` | 可选，仅下载使用。true 建立连续下载 STREAM，false 或省略时保留窗口模式。 |
 | BeginTransferResult / ResumeTransferResult | `continuous: boolean` | 连续下载被接受时必须返回 true。 |
 | BeginTransferResult / ResumeTransferResult | `transferId: uint32`, `streamId: uint32`, `offset: uint64`, `length: uint64`, `size: uint64`, `mtimeNs: uint64` | 传输与 stream 在当前会话内绑定。上传 offset 为暂存文件当前长度，下载 offset/length 标识本窗口。目录长度为 0。 |
-| EndTransferParams / CancelTransferParams / GetTransferStateParams | `transferId: uint32` | VM33Pro 要求使用当前传输 ID。 |
+| EndTransferParams / CancelTransferParams / GetTransferStateParams | `transferId: uint32` | 填写当前会话中的传输 ID。 |
 | GetTransferStateResult.state | `transferId: uint32`, `direction: string`, `status: string`, `offset: uint64`, `size: uint64`, `transferError: uint16` | 状态为 `active`、`complete`、`canceled` 或 `failed`。offset 可用于确认已写入的位置。失败时以 transferError 表示原因。 |
 
-文件数据使用 AXTP STREAM 的 `streamId`、`seqId` 和 `cursor`，其中 `seqId` 从 0 递增，`cursor` 是文件字节偏移。每个 STREAM 帧使用现有 AXTP CRC。下载先返回 RPC 响应，再按顺序发送接受范围内的 STREAM。连续下载只创建一次传输，所有帧沿用同一个 streamId，seqId 从 0 递增，cursor 为本帧数据起始处的文件字节偏移。设备分批读取文件，直到发送完响应 length 指定的字节数。窗口和连续下载都在发送完该范围后自动完成，无须调用 end。若设备在响应后读失败，使用相同 transferId 发送状态为 failed 的 file.transferStateChanged 并停止发送。客户端已接收的数据可用于续传，重新连接后从已保存的 offset 发起新的连续下载。客户端也可从稍早的 offset 开始，在同一个 STREAM 中核对本地已有的重叠字节后再续写。当前 USB 实现可通过关闭连接中止正在发送的下载，设备在链路失败或 Bulk 发送超时后释放会话。上传先写暂存文件，end 校验长度并发布，目标已存在时报错。取消、关闭会话或拔线保留暂存文件以供同一 transferKey 恢复。目录上传通过 begin 和 end 创建目录，不发送 STREAM。
+文件数据使用 AXTP STREAM 的 `streamId`、`seqId` 和 `cursor`，其中 `seqId` 从 0 递增，`cursor` 是文件字节偏移。每个 STREAM 帧使用现有 AXTP CRC。下载先返回 RPC 响应，再按顺序发送接受范围内的 STREAM。连续下载只创建一次传输，所有帧沿用同一个 streamId，seqId 从 0 递增，cursor 为本帧数据起始处的文件字节偏移。设备分批读取文件，直到发送完响应 length 指定的字节数。窗口和连续下载都在发送完该范围后自动完成，无须调用 end。若设备在响应后读失败，使用相同 transferId 发送状态为 failed 的 file.transferStateChanged 并停止发送。客户端已接收的数据可用于续传，重新连接后从已保存的 offset 发起新的连续下载。客户端也可从稍早的 offset 开始，在同一个 STREAM 中核对本地已有的重叠字节后再续写。上传先写暂存文件，end 校验长度并发布，目标已存在时报错。取消、关闭会话或拔线保留暂存文件以供同一 transferKey 恢复。目录上传通过 begin 和 end 创建目录，不发送 STREAM。
 
 ### d block 示例
 
@@ -574,9 +574,13 @@ success:
 {"id":2,"status":{"ok":true,"code":0},"result":{"accepted":true,"transferId":1,"streamId":1,"offset":"4096","length":"8192","size":"182400","mtimeNs":"1781520000000000000"}}
 ```
 
-### VM33Pro USB Bulk 承载
+### USB Bulk 承载草案
 
-[REVIEW-DRAFT] VM33 Pro 的 Vendor Bulk IN/OUT 承载 AXTP Standard Frame。发送端将 12 字节 header、payload 和 2 字节 CRC 作为一个连续缓冲区，一帧一次提交给 Bulk 传输层。USB 控制器可按端点包长拆成多个 USB 数据包。接收端缓存实际收到的字节，按 header 长度提取完整帧并校验 CRC。设备端不足 16384 字节且长度为端点最大包长整数倍的 Bulk IN 帧，用零长度包结束本次 USB 传输。CONTROL OPEN 协商 512–16384 字节整帧上限、JSON RPC 和 ACK NONE。每个 STREAM 数据块使用一帧。RPC 可以按 Standard Frame 进行分片，控制帧使用一帧。
+[REVIEW-DRAFT] Vendor Bulk IN/OUT 可作为 AXTP Standard Framed 链路的一种承载。以下帧提交、零长度包和协商参数仅适用于本 USB Bulk 承载草案。
+
+发送端将 12 字节 header、payload 和 2 字节 CRC 作为一个连续缓冲区，一帧一次提交给 Bulk 传输层。USB 控制器可按端点包长拆成多个 USB 数据包。接收端缓存实际收到的字节，按 header 中的 payload 长度提取完整帧并校验 CRC。设备发送的 Bulk IN 帧小于 16384 字节且帧长为端点最大包长的整数倍时，用零长度包结束该次 USB 传输。
+
+CONTROL OPEN / ACCEPT 协商 512–16384 字节范围内的整帧大小上限，使用 JSON RPC 和 `ackMode=NONE`。每个 STREAM 数据块和每条 CONTROL 消息各使用一帧，RPC 可以按 Standard Frame 分片。客户端可通过关闭 USB 连接中止正在发送的下载，设备在链路失败或 Bulk 发送超时后释放会话。
 
 ### 连续下载示例
 

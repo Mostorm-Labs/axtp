@@ -343,17 +343,17 @@ Capability name: `file.storage`。
 | `capability` | string | yes | fixed `file.storage` | none | capability 名称。 |
 | `supportedTargets` | string[] | no | target id array | omitted | 支持的对象、通道、端口、组件或 scope。 |
 
-## VM33Pro USB Bulk 字段补充
+## 文件存储字段补充
 
-[REVIEW-DRAFT] VM33Pro 分支使用以下新增字段。路径为 SD 卡逻辑根目录下的 UTF-8 相对路径，最多 1024 字节。空路径表示根目录，禁止访问绝对路径、父目录和内部暂存目录。
+[REVIEW-DRAFT] 路径为存储目标逻辑根目录下的 UTF-8 相对路径，最多 1024 字节。空路径表示根目录，禁止访问绝对路径、父目录和内部暂存目录。
 
 | Schema | 新增字段 | 说明 |
 |---|---|---|
 | ListFilesParams | `path: string`, `cursor: uint64` | 可省略。默认根目录和第一页。后续页使用同一连接、同一路径和上页游标。 |
 | ListFilesResult.state | `path: string`, `entries: FileEntry[]`, `nextCursor: uint64` | 条目包含 `name`、`kind`（`file` 或 `directory`）、`size`、`mtimeNs`。游标为 0 表示结束。 |
-| GetFileInfoParams | `path: string` | 查询目标。VM33Pro 要求非空。 |
+| GetFileInfoParams | `path: string` | 查询目标，路径必须非空。 |
 | GetFileInfoResult.state | `path: string`, `kind: string`, `size: uint64`, `mtimeNs: uint64` | 文件或目录元信息。大小和修改时间支持十进制字符串。 |
-| DeleteFilesParams | `paths: string[]` | VM33Pro 要求 1 个非空路径。允许删除空目录。 |
+| DeleteFilesParams | `paths: string[]` | 传入 1 个非空路径。允许删除空目录。 |
 | DeleteFilesResult | `deletedPaths: string[]` | 已删除路径。成功响应后通过 `file.fileListChanged` 通知同连接客户端。 |
 
 创建目录使用 [file.transfer](file.transfer.md) 中新增的 `objectKind=directory` 字段。示例遵循 [协议草案约定](../draft-conventions.md)。
