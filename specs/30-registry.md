@@ -87,6 +87,8 @@ Session 建立只保证 common RPC baseline，不表示当前 runtime、device�
 
 上述失败只降级当前 operation，MUST NOT 使 session 失效，也 MUST NOT 阻止后续无关且受支持的 request。接收方 MAY 继续接受 legacy `RPC_METHOD_NOT_SUPPORTED`、`CAPABILITY_METHOD_UNSUPPORTED` 等细粒度 unsupported errors，但新发送方 MUST 使用 canonical `NOT_SUPPORTED` 表示 registered-but-unavailable。
 
+封闭空参数窄规则：Method MAY 在注册 description 中明文声明封闭空参数合同。仅当 method 明文声明该合同且推荐编码只有 JSON 时，receiver 先按上述前两条规则判定 method 是否可用；method 不在 registry 中或不可用时按对应规则应答，不进入本检验。method 可用且会话与 RPC 封装已合法解析后，receiver MUST 在裁剪、过滤或转换字段之前检验原始 JSON `d.params`：`params` 缺席（视作空对象）或为 `{}` 合法；非空 object、标量（string、number、boolean）、array 或 `null` MUST 返回 `INVALID_ARGUMENT`。该失败只拒绝当前 operation，MUST NOT 将 message 标记为解码失效，MUST NOT 关闭 session，也 MUST NOT 影响不相关 RPC。仅默认绑定 Empty schema 而未明文声明该合同的 method MUST NOT 启用此检验，其参数处理继续遵循通用解码与 unknown-field policy；该合同是方法级声明，不通过新增 schema 属性表达。
+
 ## 事件 Events
 
 Event 是 RPC 异步通知，用于状态、进度、结果或上报语义。

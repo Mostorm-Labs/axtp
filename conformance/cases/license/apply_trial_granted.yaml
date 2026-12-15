@@ -1,0 +1,63 @@
+id: license.apply_trial_granted
+title: first applyTrial is granted for three UTC calendar months with credential pending
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, which is bound to a workspace
+  system_under_test: cloud
+  method: license.applyTrial
+  business_precondition: dev-001 has never claimed its lifetime trial and the trial plan entry is available; credential issuance runs asynchronously after acceptance
+
+steps:
+  - id: apply_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 105
+        method: license.applyTrial
+        params: {}
+
+  - id: apply_response
+    responseTo: apply_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 105
+          status:
+            ok: true
+            code: 0
+          result:
+            outcome: GRANTED
+            plan:
+              planKind: TRIAL
+              planCode: trial-3m
+              planName: Trial 3 Calendar Months
+              effectiveAt: "2026-03-15T08:00:00Z"
+              expiresAt: "2026-06-15T08:00:00Z"
+            credentialPending: true
+
+assertions:
+  - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
+  - apply_response.d.status.ok is true and apply_response.d.status.code == 0
+  - apply_response.d.result.outcome == GRANTED and apply_response.d.result.plan.planKind == TRIAL
+  - apply_response.d.result.plan.expiresAt == apply_response.d.result.plan.effectiveAt plus 3 UTC calendar months with time-of-day preserved
+  - apply_response.d.result.credentialPending is true because credential issuance or delivery has not converged; convergence later happens via existing deliverCredential or reconcile

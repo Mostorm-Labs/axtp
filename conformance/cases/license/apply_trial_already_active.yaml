@@ -1,0 +1,102 @@
+id: license.apply_trial_already_active
+title: repeated applyTrial inside the trial window returns ALREADY_ACTIVE without changing start or end
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, which is bound to a workspace
+  system_under_test: cloud
+  method: license.applyTrial
+  business_precondition: dev-001 claims its lifetime trial in the first exchange and applies again while that trial is still within its validity window
+
+steps:
+  - id: first_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 106
+        method: license.applyTrial
+        params: {}
+
+  - id: first_response
+    responseTo: first_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 106
+          status:
+            ok: true
+            code: 0
+          result:
+            outcome: GRANTED
+            plan:
+              planKind: TRIAL
+              planCode: trial-3m
+              planName: Trial 3 Calendar Months
+              effectiveAt: "2026-03-15T08:00:00Z"
+              expiresAt: "2026-06-15T08:00:00Z"
+            credentialPending: true
+
+  - id: repeat_request
+    triggeredBy: first_response
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 107
+        method: license.applyTrial
+        params: {}
+
+  - id: repeat_response
+    responseTo: repeat_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 107
+          status:
+            ok: true
+            code: 0
+          result:
+            outcome: ALREADY_ACTIVE
+            plan:
+              planKind: TRIAL
+              planCode: trial-3m
+              planName: Trial 3 Calendar Months
+              effectiveAt: "2026-03-15T08:00:00Z"
+              expiresAt: "2026-06-15T08:00:00Z"
+            credentialPending: true
+
+assertions:
+  - both requests carry m.dst == ep-cloud-license-001 and each response echoes its request d.id
+  - first_response.d.result.outcome == GRANTED and repeat_response.d.result.outcome == ALREADY_ACTIVE
+  - repeat_response.d.result.plan.effectiveAt == first_response.d.result.plan.effectiveAt and repeat_response.d.result.plan.expiresAt == first_response.d.result.plan.expiresAt, so the repeated application leaves trial start and end unchanged
+  - the repeated application creates no additional trial record and the trial is granted at most once for the device lifetime
+  - both responses report status ok with code 0 and a result object

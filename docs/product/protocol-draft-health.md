@@ -15,13 +15,13 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 
 | 指标 | 数量 |
 |---|---:|
-| 草案文件 | 123 |
-| 已生成草案文件 | 35 |
-| 已生成 method/event 事实 | 166 |
-| Method 小节 | 460 |
-| 紧凑 method 示例 | 460 |
+| 草案文件 | 124 |
+| 已生成草案文件 | 36 |
+| 已生成 method/event 事实 | 168 |
+| Method 小节 | 462 |
+| 紧凑 method 示例 | 462 |
 | Method 示例缺口 | 0 |
-| JSON 示例 | 1258 |
+| JSON 示例 | 1263 |
 | 无效 JSON 示例 | 0 |
 | 模板化示例提示 | 0 |
 | 模板化开放问题 | 0 |
@@ -47,7 +47,7 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | file | 待排期 | 2 | 0 | 0 | 8 | 8/8 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | firmware | 旁路高覆盖 | 3 | 1 | 6 | 7 | 7/7 | ASK 5 / DRAFT 1 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | input | P0 Typed Input | 6 | 1 | 2 | 20 | 20/20 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
-| license | P1 | 3 | 3 | 5 | 5 | 5/5 | ASK 0 / DRAFT 3 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
+| license | P1 | 4 | 4 | 7 | 7 | 7/7 | ASK 0 / DRAFT 3 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
 | log | 待排期 | 3 | 0 | 0 | 9 | 9/9 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | network | 旁路高覆盖 | 6 | 4 | 26 | 24 | 24/24 | ASK 12 / DRAFT 18 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | output | P2b | 1 | 0 | 0 | 3 | 3/3 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |

@@ -1,0 +1,64 @@
+id: license.deliver_same_version_idempotent
+title: deliverCredential with the already-installed version is idempotently reinstalled without a stale rejection
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, platform subject axldev_0123456789abcdef0123456789abcdef
+  system_under_test: device
+  method: license.deliverCredential
+  business_precondition: dev-001 has credential (authorityRevision 2, credentialGeneration 2) installed and confirmed; the cloud re-sends the identical credential because the earlier receipt was lost and the backoff resend (FR-030) fired
+  credential_artifact_note: cborBase64 below only illustrates the field shape; it is not a valid credential, and real interop requires a validly signed CBOR V1 artifact issued by the platform
+
+steps:
+  - id: deliver_request
+    direction: client_to_server
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-cloud-license-001
+        dst: ep-device-001
+      d:
+        id: 304
+        method: license.deliverCredential
+        params:
+          deliveryId: dlv-2026-000304
+          credential:
+            credentialId: cred-2026-000302
+            authorityRevision: 2
+            credentialGeneration: 2
+            reason: ISSUE
+            cborBase64: AAECAwQFBgcICQ==
+
+  - id: deliver_response
+    responseTo: deliver_request
+    direction: server_to_client
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-device-001
+          dst: ep-cloud-license-001
+        d:
+          id: 304
+          status:
+            ok: true
+            code: 0
+          result:
+            accepted: true
+
+assertions:
+  - deliver_request.m.dst == ep-device-001 and deliver_response.d.id == deliver_request.d.id
+  - the delivered credential version (2,2) equals the held version exactly; it is neither higher nor lower
+  - deliver_response.d.status.ok is true and deliver_response.d.result.accepted is true; a credential whose version equals the held version is installed again and accepted (idempotent reinstall)
+  - deliver_response.d.result.errorCode is absent; an equal version must not be answered with the anti-rollback rejection LICENSE_CREDENTIAL_STALE, which is reserved for strictly lower versions
+  - whether the device additionally reports an INSTALLED receipt on this idempotent path is deferred to real-device gating and is not asserted by this static case

@@ -153,7 +153,10 @@
 | `0x7001` | `LICENSE_IDENTITY_INVALID` | vendor | draft | false |
 | `0x7002` | `LICENSE_DEVICE_NOT_FOUND` | vendor | draft | false |
 | `0x7003` | `LICENSE_CREDENTIAL_STALE` | vendor | draft | false |
-| `0x7004` | `LICENSE_DEVICE_DISABLED` | vendor | draft | true |
+| `0x7004` | `LICENSE_DEVICE_DISABLED` | vendor | deprecated | true |
+| `0x7005` | `LICENSE_DEVICE_NOT_BOUND` | vendor | draft | false |
+| `0x7006` | `LICENSE_TRIAL_ALREADY_USED` | vendor | draft | false |
+| `0x7007` | `LICENSE_PLAN_UNAVAILABLE` | vendor | draft | false |
 | `0x7F01` | `LEGACY_CMD_UNMAPPED` | legacy | mvp | false |
 | `0x7F02` | `LEGACY_STATUS_UNMAPPED` | legacy | mvp | false |
 | `0x7F03` | `LEGACY_PAYLOAD_INVALID` | legacy | mvp | false |

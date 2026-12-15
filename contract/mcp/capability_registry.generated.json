@@ -452,7 +452,7 @@
       "name": "license.registration",
       "domain": "license",
       "status": "draft",
-      "description": "Device registers its identity after successful connection identification and accepts asynchronous automatic issuance.",
+      "description": "Device registers its identity after successful connection identification and accepts credentials that the platform issues asynchronously from its online plan evaluation.",
       "since": "1.0.0",
       "deprecated": false,
       "type": "object",
@@ -482,6 +482,18 @@
       "type": "object",
       "schema": "LicenseReconciliationCapabilities",
       "idHex": "0x1903"
+    },
+    {
+      "id": 6404,
+      "name": "license.planSelfService",
+      "domain": "license",
+      "status": "draft",
+      "description": "Device supports querying its effective plan and applying for a trial over AXTP without user login.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "type": "object",
+      "schema": "LicensePlanSelfServiceCapabilities",
+      "idHex": "0x1904"
     }
   ]
 }

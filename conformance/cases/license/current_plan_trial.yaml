@@ -1,0 +1,62 @@
+id: license.current_plan_trial
+title: getCurrentPlan prefers an active TRIAL over an active FREE plan
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.getCurrentPlan
+  business_precondition: dev-001 holds both an active perpetual FREE plan and an active TRIAL; the cloud evaluates TRIAL > FREE at response time
+
+steps:
+  - id: plan_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 102
+        method: license.getCurrentPlan
+        params: {}
+
+  - id: plan_response
+    responseTo: plan_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 102
+          status:
+            ok: true
+            code: 0
+          result:
+            planKind: TRIAL
+            planCode: trial-3m
+            planName: Trial 3 Calendar Months
+            effectiveAt: "2026-03-15T08:00:00Z"
+            expiresAt: "2026-06-15T08:00:00Z"
+            trialClaimed: true
+            evaluatedAt: "2026-03-15T08:00:01Z"
+
+assertions:
+  - plan_request.m.dst == ep-cloud-license-001 and plan_response.d.id == plan_request.d.id
+  - plan_response.d.status.ok is true and plan_response.d.status.code == 0
+  - plan_response.d.result.planKind == TRIAL even though an active FREE plan also exists, proving TRIAL > FREE precedence
+  - plan_response.d.result.expiresAt is non-null because planKind is TRIAL (a FREE plan would carry null); planCode, planName and effectiveAt are non-null as well
+  - plan_response.d.result.trialClaimed == true and no entitlement list is returned

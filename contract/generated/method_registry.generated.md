@@ -118,3 +118,5 @@
 | `0x1903` | `license.reconcile` | license | draft | ReconcileParams | ReconcileResult | - |
 | `0x1904` | `license.deliverCredential` | license | draft | DeliverCredentialParams | DeliverCredentialResult | - |
 | `0x1905` | `license.resolveCredential` | license | draft | ResolveCredentialParams | ResolveCredentialResult | - |
+| `0x1906` | `license.applyTrial` | license | draft | Empty | ApplyTrialResult | - |
+| `0x1907` | `license.getCurrentPlan` | license | draft | Empty | GetCurrentPlanResult | - |

@@ -1109,12 +1109,34 @@ errors:
     name: LICENSE_CREDENTIAL_STALE
     domain: vendor
     status: draft
-    description: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Also returned by license.reconcile when the device-reported version is ahead of the ledger — the device keeps its current credential and waits, and the platform does not deliver in this state. Used by the license business domain.
+    description: Rejection reason reported by the device in the license.deliverCredential result or the corresponding license.reportReceipt request when the credential version is below the device high-water mark or signature verification fails. A valid credential of the same version may be installed again. Used by the license business domain.
     retryable: false
 
   - id: 0x7004
     name: LICENSE_DEVICE_DISABLED
     domain: vendor
-    status: draft
-    description: The device subject is disabled by the platform, which is a recoverable state — the device keeps its local identity, registration reference, and installed credential, retries with backoff, and regains access once the platform re-enables the device. Used by the license business domain.
+    status: deprecated
+    deprecated: true
+    description: Historical recoverable device disablement reported by the platform. Retained for compatibility; new license implementations do not send this code. Used by the license business domain.
     retryable: true
+
+  - id: 0x7005
+    name: LICENSE_DEVICE_NOT_BOUND
+    domain: vendor
+    status: draft
+    description: The platform rejected license.applyTrial because the device is not bound to any workspace. Does not consume trial eligibility. Used by the license business domain.
+    retryable: false
+
+  - id: 0x7006
+    name: LICENSE_TRIAL_ALREADY_USED
+    domain: vendor
+    status: draft
+    description: The platform rejected license.applyTrial because the device's lifetime trial has expired or been revoked. Used by the license business domain.
+    retryable: false
+
+  - id: 0x7007
+    name: LICENSE_PLAN_UNAVAILABLE
+    domain: vendor
+    status: draft
+    description: The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a retired catalog item. Does not consume trial eligibility. Used by the license business domain.
+    retryable: false
