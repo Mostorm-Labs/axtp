@@ -12995,7 +12995,7 @@
     {
       "name": "RegisterIdentityResult",
       "type": "object",
-      "description": "Registration acceptance result; issuance is asynchronous and converges via delivery or reconciliation.",
+      "description": "Registration acceptance result. Registration does not trigger issuance; the platform issues plan credentials from its independent online evaluation, and they converge via delivery or reconciliation.",
       "fields": [
         {
           "id": 1,
@@ -13024,7 +13024,7 @@
           "type": "bool",
           "required": true,
           "deprecated": false,
-          "description": "True when the ledger still has unconverged credential state; the credential arrives via push or a later reconcile."
+          "description": "True when the latest effective credential still awaits device confirmation or a credential change is pending issuance."
         }
       ]
     },
@@ -13080,14 +13080,14 @@
           "required": false,
           "deprecated": false,
           "maxLength": 64,
-          "description": "Echo of the platform deliveryId; may be omitted for offline exports, where acceptance is validated by credentialId lookup."
+          "description": "Echo of the platform deliveryId when available. EXPORTED receipts are ignored regardless of whether this field is present."
         }
       ]
     },
     {
       "name": "ReportReceiptResult",
       "type": "object",
-      "description": "Receipt acceptance result; false means the receipt does not correlate to a real delivery attempt and the ledger is unchanged.",
+      "description": "Receipt acceptance result. False means the receipt was ignored, including uncorrelated or duplicate receipts, EXPORTED receipts, and stale or already confirmed rejections.",
       "fields": [
         {
           "id": 1,
@@ -13391,6 +13391,192 @@
           "required": true,
           "deprecated": false,
           "description": "Whether the device persists the held (authorityRevision, credentialGeneration) pair locally for reconcile and probe reporting."
+        }
+      ]
+    },
+    {
+      "name": "ApplyTrialResult",
+      "type": "object",
+      "description": "Trial plan application result for the calling device.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "outcome",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "GRANTED",
+            "ALREADY_ACTIVE"
+          ],
+          "description": "GRANTED for a new grant; ALREADY_ACTIVE for an existing valid trial whose times are unchanged."
+        },
+        {
+          "id": 2,
+          "name": "plan",
+          "type": "LicensePlanSummary",
+          "required": true,
+          "deprecated": false,
+          "description": "Active trial plan summary; planKind is TRIAL."
+        },
+        {
+          "id": 3,
+          "name": "credentialPending",
+          "type": "bool",
+          "required": true,
+          "deprecated": false,
+          "description": "True when issuance or delivery of the credential has not yet converged."
+        }
+      ]
+    },
+    {
+      "name": "GetCurrentPlanResult",
+      "type": "object",
+      "description": "Effective current plan and trial claim history for the calling device, without entitlement entries.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "planKind",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "NONE",
+            "FREE",
+            "TRIAL"
+          ],
+          "description": "Effective plan, preferring an active TRIAL over an active FREE plan, otherwise NONE."
+        },
+        {
+          "id": 2,
+          "name": "planCode",
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Current plan code; null only for NONE."
+        },
+        {
+          "id": 3,
+          "name": "planName",
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "maxLength": 200,
+          "description": "Current plan display name; null only for NONE."
+        },
+        {
+          "id": 4,
+          "name": "effectiveAt",
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision effective timestamp; null only for NONE."
+        },
+        {
+          "id": 5,
+          "name": "expiresAt",
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE, distinguished by planKind."
+        },
+        {
+          "id": 6,
+          "name": "trialClaimed",
+          "type": "bool",
+          "required": true,
+          "deprecated": false,
+          "description": "Whether the device has ever received a trial, including expired and revoked trials."
+        },
+        {
+          "id": 7,
+          "name": "evaluatedAt",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision server evaluation timestamp."
+        }
+      ]
+    },
+    {
+      "name": "LicensePlanSummary",
+      "type": "object",
+      "description": "Summary of an active plan.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "planKind",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "FREE",
+            "TRIAL"
+          ]
+        },
+        {
+          "id": 2,
+          "name": "planCode",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64
+        },
+        {
+          "id": 3,
+          "name": "planName",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 200
+        },
+        {
+          "id": 4,
+          "name": "effectiveAt",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision effective timestamp."
+        },
+        {
+          "id": 5,
+          "name": "expiresAt",
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE."
+        }
+      ]
+    },
+    {
+      "name": "LicensePlanSelfServiceCapabilities",
+      "type": "object",
+      "description": "Device-side declaration of local plan self-service support.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "supportsPlanQuery",
+          "type": "bool",
+          "required": true,
+          "deprecated": false
+        },
+        {
+          "id": 2,
+          "name": "supportsTrialApplication",
+          "type": "bool",
+          "required": true,
+          "deprecated": false
         }
       ]
     },

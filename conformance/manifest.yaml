@@ -70,6 +70,29 @@ levels:
       - rpc.method_not_found
       - rpc.request_id_match
 
+  license:
+    description: Optional device licensing and plan self-service behavior over the cloud-reverse JSON channel.
+    required_cases:
+      - license.current_plan_free
+      - license.current_plan_trial
+      - license.current_plan_none
+      - license.current_plan_extra_field_rejected
+      - license.apply_trial_granted
+      - license.apply_trial_already_active
+      - license.apply_trial_not_bound
+      - license.apply_trial_already_used
+      - license.apply_trial_plan_unavailable
+      - license.apply_trial_extra_field_rejected
+      - license.revoke_credential_installed
+      - license.reconcile_up_to_date_confirmed
+      - license.deliver_same_version_idempotent
+      - license.reconcile_no_credential_no_grant
+      - license.reconcile_no_credential_with_grant
+      - license.reconcile_credential_lag_reissue
+      - license.resolve_no_credential_or_lower
+      - license.resolve_equal_version_redelivered
+      - license.register_identity_empty_params_ok
+
   sport:
     description: Sport event detection configuration behavior for multi-device App control.
     required_cases:

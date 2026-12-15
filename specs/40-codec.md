@@ -55,7 +55,7 @@ Schema 规则：
 3. Unknown、structurally valid optional fields MUST 可跳过；成功跳过字段 MUST NOT 使 message 或 session 失效。
 4. Object fields 引用 built-in types 或 named schemas。
 5. Array fields MUST 声明 item type，并在适用时声明 item schema。
-6. Empty request/response 使用已注册的 Empty schema。
+6. Empty request/response 使用已注册的 Empty schema。Method MAY 在注册中明文声明封闭空参数合同（声明条件与校验语义见 [30-registry](30-registry.md) 的 Method 规则）；该合同是方法级声明，不通过新增 schema 属性表达，Empty schema 本身不因此变化。
 7. 生成 SDK SHOULD 区分 wire types 和 host-language types。
 8. Object field MAY 声明 `variants: { discriminator, mapping }` variant 绑定：`discriminator` MUST 指向同一 object schema 内 type 为 `enum` 且已声明合法值的字段；`mapping` 的 key MUST 与该 enum 的合法值一致（全覆盖），value MUST 是已注册 object schema。带 `variants` 的字段 type MUST 为 `object`；编码时由 discriminator 的运行时值选择应用哪个 variant schema；未声明的 enum 值遵循 unknown-enum policy。
 9. Object field MAY 声明布尔属性 `nullable: true` 表示该字段值允许为 `null`（未声明或 `nullable: false` 表示不可空，生成的 Protocol IR 仅在 `nullable: true` 时输出该属性）。`nullable` 与 `required` 正交：对象编码下 `required: true` 且 `nullable: true` 表示字段必传但值可为 `null`、`required: false` 且 `nullable: true` 表示字段可省略且出现时值可为 `null`（AXTP v1 TLV 下的省略降级与解码规则见上文「类型系统」）。`default: null` MUST 与 `nullable: true` 同时声明。字段值为 `null` 时跳过 `min`/`max`/`maxLength`/`enum`/`variants` 等非空值约束；未声明 `nullable: true` 的字段默认拒绝 `null`。
@@ -172,6 +172,7 @@ Unknown-field policy：
 
 - Unknown TLV fields 只要 length 有效，MUST 被 forward-compatible decoder 跳过。
 - Unknown JSON/CBOR/MSGPACK optional object fields 只要 structurally valid，也 MUST 被 forward-compatible decoder 忽略或按 SDK policy 保留。
+- 方法级封闭空参数校验不是 unknown-field skipping：仅当 method 明文声明封闭空参数合同且推荐编码只有 JSON 时（声明条件见 [30-registry](30-registry.md) 的 Method 规则），receiver 在 method 按可用性策略判定为可用、且会话与 RPC 封装合法解析后，在裁剪、过滤或转换字段之前检验原始 JSON `d.params`；`params` 缺席（视作空对象）或为 `{}` 通过，非空 object、标量、array 或 `null` 返回 `INVALID_ARGUMENT`。该失败只拒绝当前 operation，MUST NOT 使 message 解码失效或关闭 session。未声明该合同的 method（包括仅默认绑定 Empty schema 的 method）继续遵循上述通用规则。
 - Unknown enum 或 bitmap values 在可能时 MUST 为诊断保留；strict business validation MAY 在 decode 后拒绝。
 - Defaults 只在 successful decode 后应用，并且只在 schema 声明 default 时应用。
 - Deprecated fields MAY 为兼容性发出，但新发送方 SHOULD NOT 依赖它们。

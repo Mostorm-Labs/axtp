@@ -1,0 +1,63 @@
+id: license.current_plan_free
+title: getCurrentPlan returns the active FREE plan with explicit null expiry
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.getCurrentPlan
+  business_precondition: dev-001 holds an active perpetual FREE plan and has never claimed a trial
+
+steps:
+  - id: plan_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 101
+        method: license.getCurrentPlan
+        params: {}
+
+  - id: plan_response
+    responseTo: plan_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 101
+          status:
+            ok: true
+            code: 0
+          result:
+            planKind: FREE
+            planCode: free-basic
+            planName: Free Basic
+            effectiveAt: "2026-01-01T00:00:00Z"
+            expiresAt: null
+            trialClaimed: false
+            evaluatedAt: "2026-03-15T08:00:00Z"
+
+assertions:
+  - plan_request is the device (logical server) calling the cloud and plan_request.m.dst == ep-cloud-license-001, explicitly addressed without default-route fallback
+  - plan_response.d.id == plan_request.d.id and plan_response.m reverses plan_request.m
+  - plan_response.d.status.ok is true and plan_response.d.status.code == 0
+  - plan_response.d.result.planKind == FREE and plan_response.d.result.trialClaimed == false
+  - plan_response.d.result.expiresAt is explicitly null because planKind is FREE (perpetual)
+  - the response carries only the evaluated plan view plus trial history flag and no entitlement list

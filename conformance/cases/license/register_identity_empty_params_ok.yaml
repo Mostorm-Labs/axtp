@@ -1,0 +1,92 @@
+id: license.register_identity_empty_params_ok
+title: registerIdentity with empty params returns the existing registration result and stays idempotent on repeat
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001 presenting a first-time platform-acceptable identity (identity_value public key form) with a valid trusted binding
+  system_under_test: cloud
+  method: license.registerIdentity
+  business_precondition: The platform resolved dev-001 and assigned its deviceId during connection identification. This is its first registration exchange. The independent online plan evaluation creates no effective plan for this fixture, and no credential awaits confirmation or issuance during either call.
+
+steps:
+  - id: register_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 314
+        method: license.registerIdentity
+        params: {}
+
+  - id: register_response
+    responseTo: register_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 314
+          status:
+            ok: true
+            code: 0
+          result:
+            deviceId: axldev_0123456789abcdef0123456789abcdef
+            status: REGISTERED
+            credentialPending: false
+
+  - id: register_again_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 315
+        method: license.registerIdentity
+        params: {}
+
+  - id: register_again_response
+    responseTo: register_again_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 315
+          status:
+            ok: true
+            code: 0
+          result:
+            deviceId: axldev_0123456789abcdef0123456789abcdef
+            status: EXISTING
+            credentialPending: false
+
+assertions:
+  - register_request.m.dst == ep-cloud-license-001 and both requests carry params == {} (the empty object); no extra fields are sent
+  - register_response.d.status.ok is true and register_response.d.status.code == 0
+  - register_response.d.result.deviceId matches ^axldev_[0-9a-f]{32}$ and register_response.d.result.status == REGISTERED on the first call
+  - register_again_response.d.result.status == EXISTING on the idempotent repeat against the already-created subject
+  - deviceId is identical across both responses; credentialPending is false for this fixture because neither call triggers issuance and no credential state is pending
+  - the repeat call must not create a second subject or change the assigned deviceId

@@ -1,0 +1,53 @@
+id: license.apply_trial_already_used
+title: applyTrial after the lifetime trial was consumed is fixed-rejected with LICENSE_TRIAL_ALREADY_USED
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, which is bound to a workspace
+  system_under_test: cloud
+  method: license.applyTrial
+  business_precondition: dev-001 already consumed its lifetime trial, which has since expired and been revoked, so no valid trial remains
+
+steps:
+  - id: apply_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 108
+        method: license.applyTrial
+        params: {}
+
+  - id: apply_response
+    responseTo: apply_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 108
+          status:
+            ok: false
+            code: 28678 # LICENSE_TRIAL_ALREADY_USED 0x7006
+
+assertions:
+  - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
+  - apply_response.d.status.ok is false and apply_response.d.status.code == 28678 (0x7006 LICENSE_TRIAL_ALREADY_USED)
+  - apply_response.d carries no result field
+  - the fixed business rejection is not retryable, creates no record and no new trial is granted even though the earlier trial is no longer active

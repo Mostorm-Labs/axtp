@@ -1,0 +1,54 @@
+id: license.current_plan_extra_field_rejected
+title: getCurrentPlan rejects a non-empty params object with INVALID_ARGUMENT
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.getCurrentPlan
+  business_precondition: closed empty-params contract; the cloud validates the raw d.params before any field trimming, so an extra self-reported deviceId is rejected
+
+steps:
+  - id: invalid_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 104
+        method: license.getCurrentPlan
+        params:
+          deviceId: dev-001
+
+  - id: invalid_response
+    responseTo: invalid_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 104
+          status:
+            ok: false
+            code: 10 # INVALID_ARGUMENT 0x000A
+
+assertions:
+  - invalid_request.m.dst == ep-cloud-license-001 and invalid_response.d.id == invalid_request.d.id
+  - invalid_response.d.status.ok is false and invalid_response.d.status.code == 10 (0x000A INVALID_ARGUMENT)
+  - invalid_response.d carries no result field; the rejection is a single-RPC failure that does not mark the message decode-invalid and keeps the session usable
+  - the extra deviceId in params is rejected as-is before trimming and is not silently ignored

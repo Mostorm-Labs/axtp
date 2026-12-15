@@ -1,0 +1,59 @@
+id: license.reconcile_up_to_date_confirmed
+title: reconcile reports upToDate true when the reported version equals the platform latest confirmed credential
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, platform subject axldev_0123456789abcdef0123456789abcdef
+  system_under_test: cloud
+  method: license.reconcile
+  business_precondition: the platform ledger holds latest credential (authorityRevision 2, credentialGeneration 2) already confirmed by dev-001, and the device reports its held version (2,2)
+
+steps:
+  - id: reconcile_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 303
+        method: license.reconcile
+        params:
+          deviceId: axldev_0123456789abcdef0123456789abcdef
+          version:
+            authorityRevision: 2
+            credentialGeneration: 2
+
+  - id: reconcile_response
+    responseTo: reconcile_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 303
+          status:
+            ok: true
+            code: 0
+          result:
+            upToDate: true
+
+assertions:
+  - reconcile_request.m.dst == ep-cloud-license-001 and reconcile_response.d.id == reconcile_request.d.id
+  - reconcile_response.d.status.ok is true and reconcile_response.d.status.code == 0
+  - reconcile_response.d.result.upToDate is true because the device pointer (2,2) equals the latest ledger credential already confirmed by this device
+  - the result carries neither credential nor reissueAccepted; the up-to-date form is one of the three mutually exclusive reconcile forms and returns no credential bytes

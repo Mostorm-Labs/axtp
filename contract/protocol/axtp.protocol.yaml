@@ -8935,7 +8935,8 @@ schemas:
         description: Requires regionQ16_16 and phase/anchor support; otherwise false.
   RegisterIdentityResult:
     kind: object
-    description: Registration acceptance result; issuance is asynchronous and converges via delivery or reconciliation.
+    description: Registration acceptance result. Registration does not trigger issuance; the platform issues plan
+      credentials from its independent online evaluation, and they converge via delivery or reconciliation.
     fields:
       - fieldId: 1
         name: deviceId
@@ -8957,8 +8958,8 @@ schemas:
         name: credentialPending
         type: bool
         required: true
-        description: True when the ledger still has unconverged credential state; the credential arrives via push or a later
-          reconcile.
+        description: True when the latest effective credential still awaits device confirmation or a credential change is
+          pending issuance.
   ReportReceiptParams:
     kind: object
     description: Device receipt for one delivery or offline-export attempt.
@@ -8997,12 +8998,12 @@ schemas:
         type: string
         required: false
         maxLength: 64
-        description: Echo of the platform deliveryId; may be omitted for offline exports, where acceptance is validated by
-          credentialId lookup.
+        description: Echo of the platform deliveryId when available. EXPORTED receipts are ignored regardless of whether this
+          field is present.
   ReportReceiptResult:
     kind: object
-    description: Receipt acceptance result; false means the receipt does not correlate to a real delivery attempt and the
-      ledger is unchanged.
+    description: Receipt acceptance result. False means the receipt was ignored, including uncorrelated or duplicate
+      receipts, EXPORTED receipts, and stale or already confirmed rejections.
     fields:
       - fieldId: 1
         name: accepted
@@ -9205,6 +9206,127 @@ schemas:
         required: true
         description: Whether the device persists the held (authorityRevision, credentialGeneration) pair locally for reconcile
           and probe reporting.
+  ApplyTrialResult:
+    kind: object
+    description: Trial plan application result for the calling device.
+    fields:
+      - fieldId: 1
+        name: outcome
+        type: enum
+        required: true
+        enumValues:
+          - GRANTED
+          - ALREADY_ACTIVE
+        description: GRANTED for a new grant; ALREADY_ACTIVE for an existing valid trial whose times are unchanged.
+      - fieldId: 2
+        name: plan
+        type: LicensePlanSummary
+        required: true
+        description: Active trial plan summary; planKind is TRIAL.
+      - fieldId: 3
+        name: credentialPending
+        type: bool
+        required: true
+        description: True when issuance or delivery of the credential has not yet converged.
+  GetCurrentPlanResult:
+    kind: object
+    description: Effective current plan and trial claim history for the calling device, without entitlement entries.
+    fields:
+      - fieldId: 1
+        name: planKind
+        type: enum
+        required: true
+        enumValues:
+          - NONE
+          - FREE
+          - TRIAL
+        description: Effective plan, preferring an active TRIAL over an active FREE plan, otherwise NONE.
+      - fieldId: 2
+        name: planCode
+        type: string
+        required: true
+        nullable: true
+        maxLength: 64
+        description: Current plan code; null only for NONE.
+      - fieldId: 3
+        name: planName
+        type: string
+        required: true
+        nullable: true
+        maxLength: 200
+        description: Current plan display name; null only for NONE.
+      - fieldId: 4
+        name: effectiveAt
+        type: string
+        required: true
+        nullable: true
+        maxLength: 32
+        description: RFC 3339 UTC second-precision effective timestamp; null only for NONE.
+      - fieldId: 5
+        name: expiresAt
+        type: string
+        required: true
+        nullable: true
+        maxLength: 32
+        description: RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE,
+          distinguished by planKind.
+      - fieldId: 6
+        name: trialClaimed
+        type: bool
+        required: true
+        description: Whether the device has ever received a trial, including expired and revoked trials.
+      - fieldId: 7
+        name: evaluatedAt
+        type: string
+        required: true
+        maxLength: 32
+        description: RFC 3339 UTC second-precision server evaluation timestamp.
+  LicensePlanSummary:
+    kind: object
+    description: Summary of an active plan.
+    fields:
+      - fieldId: 1
+        name: planKind
+        type: enum
+        required: true
+        enumValues:
+          - FREE
+          - TRIAL
+      - fieldId: 2
+        name: planCode
+        type: string
+        required: true
+        maxLength: 64
+      - fieldId: 3
+        name: planName
+        type: string
+        required: true
+        maxLength: 200
+      - fieldId: 4
+        name: effectiveAt
+        type: string
+        required: true
+        maxLength: 32
+        description: RFC 3339 UTC second-precision effective timestamp.
+      - fieldId: 5
+        name: expiresAt
+        type: string
+        required: true
+        nullable: true
+        maxLength: 32
+        description: RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE.
+  LicensePlanSelfServiceCapabilities:
+    kind: object
+    description: Device-side declaration of local plan self-service support.
+    fields:
+      - fieldId: 1
+        name: supportsPlanQuery
+        type: bool
+        required: true
+      - fieldId: 2
+        name: supportsTrialApplication
+        type: bool
+        required: true
   NetworkGetInterfacesParams:
     kind: object
     description: Selector for network interface enumeration.
@@ -14388,8 +14510,8 @@ methods:
       - INVALID_STATE
       - UNAVAILABLE
   - name: license.registerIdentity
-    description: Register the device subject from the dual-form connection identity (idempotent); the platform assigns the
-      deviceId on first registration and accepts automatic entitlement issuance.
+    description: Return the deviceId and registration status for the device resolved from the dual-form connection identity
+      (idempotent). Ignores request fields and does not trigger plan issuance.
     methodId: 6401
     bitOffset: 0
     domain: license
@@ -14406,12 +14528,12 @@ methods:
     events: []
     errors:
       - SUCCESS
+      - BUSY
       - INTERNAL_ERROR
       - LICENSE_IDENTITY_INVALID
-      - LICENSE_DEVICE_DISABLED
   - name: license.reportReceipt
-    description: Report an install/export/reject receipt for a delivery attempt; accepted only when it correlates to a real
-      platform delivery.
+    description: Report a receipt for a delivery attempt. Ignore EXPORTED, duplicate receipts, uncorrelated receipts, and
+      rejections not targeting the latest unconfirmed credential.
     methodId: 6402
     bitOffset: 1
     domain: license
@@ -14429,13 +14551,14 @@ methods:
     errors:
       - SUCCESS
       - INVALID_ARGUMENT
+      - BUSY
       - INTERNAL_ERROR
       - LICENSE_IDENTITY_INVALID
       - LICENSE_DEVICE_NOT_FOUND
-      - LICENSE_DEVICE_DISABLED
   - name: license.reconcile
-    description: Pull-channel reconciliation on device online/reconnect; compares the held credential version pair against
-      the ledger and answers in one of three forms.
+    description: Reconcile the held credential on device online or reconnect. If the device is ahead, accept reissue at a
+      strictly higher version without returning a credential; reject without changes if no higher version is
+      representable.
     methodId: 6403
     bitOffset: 2
     domain: license
@@ -14453,11 +14576,10 @@ methods:
     errors:
       - SUCCESS
       - INVALID_ARGUMENT
+      - BUSY
       - INTERNAL_ERROR
       - LICENSE_IDENTITY_INVALID
       - LICENSE_DEVICE_NOT_FOUND
-      - LICENSE_CREDENTIAL_STALE
-      - LICENSE_DEVICE_DISABLED
   - name: license.deliverCredential
     description: Push one signed credential artifact to the device over dual-key fallback addressing (deviceId first,
       identity fallback) with channel-side metadata; the device verifies, matches, and atomically installs it.
@@ -14498,6 +14620,61 @@ methods:
       - SUCCESS
       - INVALID_ARGUMENT
       - NOT_FOUND
+      - LICENSE_DEVICE_NOT_FOUND
+  - name: license.applyTrial
+    description: Apply once per device lifetime for the trial plan of the device bound to the session. The device MUST set
+      m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field
+      filtering, accepting omission or an empty object only. A committed grant may have a pending credential.
+    methodId: 6406
+    bitOffset: 5
+    domain: license
+    since: 1.0.0
+    status: draft
+    request:
+      type: Empty
+    response:
+      type: ApplyTrialResult
+    encodings:
+      - json
+    capabilities:
+      - license.planSelfService
+    events: []
+    errors:
+      - SUCCESS
+      - INVALID_ARGUMENT
+      - BUSY
+      - INTERNAL_ERROR
+      - SEC_AUTH_REQUIRED
+      - LICENSE_IDENTITY_INVALID
+      - LICENSE_DEVICE_NOT_FOUND
+      - LICENSE_DEVICE_NOT_BOUND
+      - LICENSE_TRIAL_ALREADY_USED
+      - LICENSE_PLAN_UNAVAILABLE
+  - name: license.getCurrentPlan
+    description: Query the effective plan in real time (TRIAL > FREE > NONE) and trial history for the device bound to the
+      session, without returning entitlements. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty
+      request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+    methodId: 6407
+    bitOffset: 6
+    domain: license
+    since: 1.0.0
+    status: draft
+    request:
+      type: Empty
+    response:
+      type: GetCurrentPlanResult
+    encodings:
+      - json
+    capabilities:
+      - license.planSelfService
+    events: []
+    errors:
+      - SUCCESS
+      - INVALID_ARGUMENT
+      - BUSY
+      - INTERNAL_ERROR
+      - SEC_AUTH_REQUIRED
+      - LICENSE_IDENTITY_INVALID
       - LICENSE_DEVICE_NOT_FOUND
   - name: network.getInterfaces
     description: Return visible network interfaces and default interface identifiers.
@@ -17961,20 +18138,46 @@ errors:
     status: draft
     severity: error
     retryable: false
-    message: Credential version is below the device high-water mark (anti-rollback) or signature verification failed. Also
-      returned by license.reconcile when the device-reported version is ahead of the ledger — the device keeps its
-      current credential and waits, and the platform does not deliver in this state. Used by the license business
+    message: Rejection reason reported by the device in the license.deliverCredential result or the corresponding
+      license.reportReceipt request when the credential version is below the device high-water mark or signature
+      verification fails. A valid credential of the same version may be installed again. Used by the license business
       domain.
   - name: LICENSE_DEVICE_DISABLED
     code: 28676
     category: vendor
     since: 1.0.0
-    status: draft
+    status: deprecated
     severity: warning
     retryable: true
-    message: The device subject is disabled by the platform, which is a recoverable state — the device keeps its local
-      identity, registration reference, and installed credential, retries with backoff, and regains access once the
-      platform re-enables the device. Used by the license business domain.
+    message: Historical recoverable device disablement reported by the platform. Retained for compatibility; new license
+      implementations do not send this code. Used by the license business domain.
+  - name: LICENSE_DEVICE_NOT_BOUND
+    code: 28677
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: error
+    retryable: false
+    message: The platform rejected license.applyTrial because the device is not bound to any workspace. Does not consume
+      trial eligibility. Used by the license business domain.
+  - name: LICENSE_TRIAL_ALREADY_USED
+    code: 28678
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: error
+    retryable: false
+    message: The platform rejected license.applyTrial because the device's lifetime trial has expired or been revoked. Used
+      by the license business domain.
+  - name: LICENSE_PLAN_UNAVAILABLE
+    code: 28679
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: error
+    retryable: false
+    message: The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a
+      retired catalog item. Does not consume trial eligibility. Used by the license business domain.
 capabilities:
   - name: protocol.payload.control
     description: Device supports CONTROL payload.
@@ -18184,8 +18387,8 @@ capabilities:
     type: object
     schema: InputStreamCapability
   - name: license.registration
-    description: Device registers its identity after successful connection identification and accepts asynchronous automatic
-      issuance.
+    description: Device registers its identity after successful connection identification and accepts credentials that the
+      platform issues asynchronously from its online plan evaluation.
     capabilityId: 6401
     domain: license
     since: 1.0.0
@@ -18208,6 +18411,14 @@ capabilities:
     status: draft
     type: object
     schema: LicenseReconciliationCapabilities
+  - name: license.planSelfService
+    description: Device supports querying its effective plan and applying for a trial over AXTP without user login.
+    capabilityId: 6404
+    domain: license
+    since: 1.0.0
+    status: draft
+    type: object
+    schema: LicensePlanSelfServiceCapabilities
   - name: network.interface
     description: Device supports network interface enumeration and state observation.
     capabilityId: 3585

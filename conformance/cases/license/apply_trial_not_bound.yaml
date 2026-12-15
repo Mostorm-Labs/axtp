@@ -1,0 +1,53 @@
+id: license.apply_trial_not_bound
+title: applyTrial without a workspace binding is fixed-rejected with LICENSE_DEVICE_NOT_BOUND
+since: spec/v0.25.0
+level: license
+profiles:
+  - license
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001, but dev-001 is not bound to any workspace
+  system_under_test: cloud
+  method: license.applyTrial
+  business_precondition: the trusted device binding exists yet the device subject has no workspace binding, so trial eligibility is never evaluated
+
+steps:
+  - id: apply_request
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m:
+        src: ep-device-001
+        dst: ep-cloud-license-001
+      d:
+        id: 107
+        method: license.applyTrial
+        params: {}
+
+  - id: apply_response
+    responseTo: apply_request
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m:
+          src: ep-cloud-license-001
+          dst: ep-device-001
+        d:
+          id: 107
+          status:
+            ok: false
+            code: 28677 # LICENSE_DEVICE_NOT_BOUND 0x7005
+
+assertions:
+  - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
+  - apply_response.d.status.ok is false and apply_response.d.status.code == 28677 (0x7005 LICENSE_DEVICE_NOT_BOUND)
+  - apply_response.d carries no result field; diagnostic text is not part of the failure wire contract
+  - the fixed business rejection creates no trial record and consumes no lifetime trial eligibility; binding a workspace later allows a fresh application
