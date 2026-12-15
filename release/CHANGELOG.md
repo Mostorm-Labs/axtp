@@ -4,6 +4,156 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.25.0
+
+### Protocol
+
+- Adds device plan self-service to the `license` domain, both draft:
+  `license.applyTrial` (0x1906) and `license.getCurrentPlan` (0x1907).
+  A device calls them over the cloud-reverse channel without user login
+  to apply once per lifetime for a three-calendar-month trial, or to
+  query its effective plan in real time. The trial duration and the
+  plan precedence of an active `TRIAL`, then an active `FREE` plan, then
+  `NONE`, are recorded in
+  `workspace/protocol/license/license.planSelfService.md`.
+- Both methods are device-to-cloud. The device is the Logical Server on
+  `AXTP-WS-CLOUD-REVERSE`, where a request without `m.dst` targets the
+  Logical Server, so the device MUST set `m.dst` to the cloud service
+  Endpoint ID obtained from trusted configuration.
+- Both methods use a closed `Empty` request: `params` MUST be absent or
+  an empty object. The receiver validates the original JSON `d.params`
+  before filtering or transforming fields, after the method availability
+  check, and returns `INVALID_ARGUMENT` for any other shape without
+  closing the session. Failure responses follow `specs/20-core.md`:
+  `status.ok=false`, a non-zero `status.code` and no business `result`.
+- Both methods declare `SEC_AUTH_REQUIRED`: a session that is valid but
+  has no trusted device binding is rejected with it.
+- The existing license flow follows the plan model while every method
+  keeps its wire format:
+  - `license.registerIdentity` no longer triggers issuance and continues
+    to ignore request fields. Issuance is driven by the platform's
+    evaluation when the device comes online.
+  - `license.reportReceipt`: `EXPORTED`, duplicate and uncorrelated
+    receipts, and rejections that do not target the latest unconfirmed
+    credential, return `accepted: false`.
+  - `license.reconcile`: a device whose credential version is ahead of
+    the platform gets `upToDate: false` with `reissueAccepted: true`
+    instead of `LICENSE_CREDENTIAL_STALE`. If no strictly higher version
+    is representable, the platform returns `INTERNAL_ERROR` and changes
+    nothing.
+  - The platform probes `license.resolveCredential` before every
+    delivery and does not deliver when the device is ahead or cannot
+    answer the probe.
+  - `license.registerIdentity`, `license.reportReceipt`,
+    `license.reconcile` and the two new methods are rate limited per
+    device. A request over the limit gets a retryable `BUSY` and does not
+    change authorization, issuance or delivery state.
+- The registry carries the method, error and schema facts. The
+  platform-side behavior listed above, that is trusted session binding,
+  the pre-delivery probe and the per-device rate limit, is recorded in
+  `workspace/flows/license-entitlement-lifecycle.md` and the license
+  drafts under `workspace/protocol/license/`.
+- `specs/30-registry.md` and `specs/40-codec.md` define the closed
+  empty-parameter rule. It applies only to a method that declares the
+  contract in its registry description and recommends JSON only. The
+  default `Empty` schema and the unknown optional field policy are
+  unchanged.
+
+### Registry
+
+- Updates `contract/registry/domains/license/domain.yaml`: adds methods
+  0x1906 and 0x1907 with `bitOffset` 5 and 6, the capability
+  `license.planSelfService` (0x1904) and the schemas listed below.
+- Updates `contract/registry/error/error_code.yaml`: adds
+  `LICENSE_DEVICE_NOT_BOUND` (0x7005), `LICENSE_TRIAL_ALREADY_USED`
+  (0x7006) and `LICENSE_PLAN_UNAVAILABLE` (0x7007). All three are
+  vendor, draft and `retryable: false`, and only `license.applyTrial`
+  returns them. A 0x7005 or 0x7007 rejection does not consume trial
+  eligibility.
+- `LICENSE_DEVICE_DISABLED` (0x7004) is `deprecated` and keeps its code,
+  name and `retryable: true`. New implementations do not send it.
+- `LICENSE_CREDENTIAL_STALE` (0x7003) keeps its code. It describes a
+  device-side rejection reason reported in the `license.deliverCredential`
+  result or the matching `license.reportReceipt` request, and is no
+  longer declared by `license.reconcile`.
+- `license.registerIdentity`, `license.reportReceipt` and
+  `license.reconcile` drop `LICENSE_DEVICE_DISABLED` and declare `BUSY`.
+  `license.deliverCredential` and `license.resolveCredential` keep their
+  error declarations.
+- Generated artifacts are refreshed via the generator only:
+  `contract/protocol/axtp.protocol.yaml`, `contract/generated/**`,
+  `contract/mcp/**` and the generator protocol snapshots. In
+  `contract/mcp/error_code.generated.json`, 0x7004 carries
+  `deprecated: true`. That flag is a separate registry attribute and is
+  not derived from `status`.
+- Method IDs, `bitOffset`s, field IDs and encodings of the five existing
+  license methods are unchanged.
+
+### Schemas
+
+- Adds `ApplyTrialResult`, `GetCurrentPlanResult`,
+  `LicensePlanSummary` and `LicensePlanSelfServiceCapabilities`.
+  `ApplyTrialResult` carries `outcome` (`GRANTED` or `ALREADY_ACTIVE`),
+  a `plan` summary and `credentialPending`. `GetCurrentPlanResult`
+  carries `planKind` (`NONE`, `FREE` or `TRIAL`), `planCode`, `planName`,
+  `effectiveAt`, `expiresAt`, `trialClaimed` and `evaluatedAt`.
+- In `GetCurrentPlanResult`, `planCode`, `planName` and `effectiveAt`
+  are required and nullable and are `null` only for `NONE`. `expiresAt`
+  is required and nullable, and non-null only for `TRIAL`. In
+  `LicensePlanSummary`, `expiresAt` is required and nullable and `null`
+  for `FREE`. Timestamps are RFC 3339 at UTC second precision.
+- `RegisterIdentityResult.credentialPending`,
+  `ReportReceiptParams.deliveryRef` and `ReportReceiptResult` describe
+  the plan-model behavior. No field is removed, renumbered or made
+  required.
+
+### Conformance
+
+- Adds the optional `license` level with 19 declarative cases under
+  `conformance/cases/license/` and a profile descriptor. The cases cover
+  plan query, trial application, registration, delivery receipts,
+  reconciliation and pre-delivery version probes. No license case covers
+  an old endpoint that rejects the new methods; the generic
+  `rpc.method_not_found` and `capability.session_survives_not_supported`
+  cases cover that behavior for other methods only.
+- The cases are validated structurally only. This repository has no
+  license reference oracle, so the cases have not been executed, and
+  there is no device or platform interoperability result for the new
+  methods yet.
+
+### Migration
+
+- No method ID, field ID or error code value changes. Existing license
+  methods keep their request and response shapes, so a device that does
+  not call the new methods needs no wire change.
+- By `specs/30-registry.md`, an endpoint that predates this tag MUST
+  answer the new methods with `RPC_METHOD_NOT_FOUND` or `NOT_SUPPORTED`
+  and keep the session. This has not been verified against a deployed
+  endpoint.
+- The changed error declarations of `license.registerIdentity`,
+  `license.reportReceipt` and `license.reconcile` are not verified
+  against deployed devices.
+- Under the plan model the platform probes `license.resolveCredential`
+  before every delivery. Deployed firmware must be able to answer that
+  probe; a device that cannot answer it receives no credential. This has
+  not been verified on deployed devices.
+
+### Runtime Impact
+
+- SDK and gateway implementations of the two new methods MUST validate
+  `params` before any field filtering. A gateway that silently drops
+  undeclared fields would otherwise accept a non-empty request.
+- Device implementations MUST send `m.dst` for the two new methods and
+  MUST NOT fall back to the default route when the cloud Endpoint ID is
+  missing.
+- Runtimes that bind this tag and implement the license domain should
+  regenerate from the Protocol IR. Two method IDs, one capability ID,
+  four schemas and three error codes are new, and 0x7004 is deprecated.
+- The platform must complete device and end-to-end verification of the
+  new methods, of trusted device binding, and of
+  `license.resolveCredential` support on deployed firmware before
+  relying on them.
+
 ## spec/v0.24.0
 
 ### Protocol
