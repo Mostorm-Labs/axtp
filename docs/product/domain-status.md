@@ -20,7 +20,7 @@
 | cast | 14 | ASK / generated | 59 | P0/P1 多路控制已采纳 | `cast.presentation`、`cast.audioPolicy`、`cast.controlOperations`、`cast.presentationSettings`、`cast.receiverSettings`、R2 `cast.touchback` 已登记。接收端启动配置见 specs/46-cast-settings.md，输入流见 specs/48-input-stream.md。 |
 | camera | 7 | ASK | 0 | P3/P4 | 补产品/设备/legacy 确认。 |
 | capability | 1 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |
-| device | 6 | ASK | 5 | P1 | `device.info`、`device.enrollment` 已进入 generated；继续补 `device.childDevice` 等通用底座确认。 |
+| device | 6 | ASK | 6 | P1 | `device.info`、`device.enrollment` 已进入 generated；继续补 `device.childDevice` 等通用底座确认。 |
 | diagnostic | 10 | ASK | 0 | P5 | 补产品/设备/legacy 确认。 |
 | display | 6 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |
 | file | 2 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |

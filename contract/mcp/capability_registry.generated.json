@@ -57,7 +57,7 @@
       "name": "device.enrollment",
       "domain": "device",
       "status": "draft",
-      "description": "Device supports pairing-code-based enrollment into backend management, enrollment state query and change, and enrollment state change notifications.",
+      "description": "Device supports pairing-code-based enrollment into backend management, enrollment state query and change, device-initiated unenroll, and enrollment state change notifications.",
       "since": "1.0.0",
       "deprecated": false,
       "type": "object",

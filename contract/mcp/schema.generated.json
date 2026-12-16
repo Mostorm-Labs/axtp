@@ -11799,7 +11799,7 @@
           "type": "enum",
           "required": false,
           "deprecated": false,
-          "description": "Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, and unknown (default)."
+          "description": "Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, device_reset, and unknown (default)."
         },
         {
           "id": 3,
@@ -11823,7 +11823,7 @@
     {
       "name": "DeviceSetEnrollmentStateResult",
       "type": "object",
-      "description": "Result of device.setEnrollmentState; carries the post-operation enrollment snapshot.",
+      "description": "Result of device.setEnrollmentState and device.unenroll; carries the post-operation enrollment snapshot.",
       "fields": [
         {
           "id": 1,
@@ -11831,7 +11831,7 @@
           "type": "DeviceEnrollmentInfo",
           "required": true,
           "deprecated": false,
-          "description": "Enrollment state after the operation."
+          "description": "Enrollment state after the operation. For device.unenroll, unmanaged: the cloud-side enrollment is released while the device still completes its local unenrolling cleanup."
         },
         {
           "id": 2,
@@ -11840,7 +11840,7 @@
           "required": false,
           "deprecated": false,
           "default": false,
-          "description": "Whether the unbind or reset is expected to cause a connection change. true only when desiredState is unmanaged and the device needs to close the management session; false for all other transitions."
+          "description": "Whether the unbind or reset is expected to cause a connection change. For device.setEnrollmentState, true only when desiredState is unmanaged and the device needs to close the management session; false for all other transitions. For device.unenroll, true when the management session is expected to close after the release."
         }
       ]
     },
@@ -11871,7 +11871,7 @@
           "type": "enum",
           "required": false,
           "deprecated": false,
-          "description": "Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, and unknown (default)."
+          "description": "Change reason; candidate values include pairing_code_used, server_claimed, user_unenrolled, admin_reset, device_reset, and unknown (default)."
         },
         {
           "id": 4,
@@ -11879,7 +11879,7 @@
           "type": "enum",
           "required": false,
           "deprecated": false,
-          "description": "Operation type that triggered the change; candidate values include setEnrollmentState (explicit call), getPairingCode (indirect, for code-expiry fallback), and server_sync (device-internal such as code-expiry rollback or server-side revoke). triggerId MUST be omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED]"
+          "description": "Operation type that triggered the change; candidate values include setEnrollmentState (explicit call), unenroll (device-initiated unenroll whose request succeeded), getPairingCode (indirect, for code-expiry fallback), and server_sync (device-internal such as code-expiry rollback or server-side revoke). triggerId MUST be omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED]"
         },
         {
           "id": 5,
@@ -11889,6 +11889,30 @@
           "deprecated": false,
           "maxLength": 64,
           "description": "RPC request id of the triggering operation. Omitted when triggerMethod is server_sync. [REVIEW-ADOPTED-SCOPED]"
+        }
+      ]
+    },
+    {
+      "name": "DeviceUnenrollParams",
+      "type": "object",
+      "description": "Request for device.unenroll. The target device is always the device bound to the session; the request carries no target parameter.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "reason",
+          "type": "enum",
+          "required": false,
+          "deprecated": false,
+          "description": "Unenroll reason reported by the device; candidate values include user_unenrolled (default), device_reset, and unknown. An unrecognized value is treated as unknown."
+        },
+        {
+          "id": 2,
+          "name": "message",
+          "type": "string",
+          "required": false,
+          "deprecated": false,
+          "maxLength": 512,
+          "description": "Human-readable unenroll detail for audit, such as the on-device operation that triggered it."
         }
       ]
     },
@@ -11962,6 +11986,14 @@
           "max": 8,
           "default": 6,
           "description": "Pairing code character length. Default 6. [REVIEW-ADOPTED-SCOPED]"
+        },
+        {
+          "id": 8,
+          "name": "supportsLocalUnenroll",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "description": "Whether the device supports initiating unenroll from the device itself through device.unenroll."
         }
       ]
     },
