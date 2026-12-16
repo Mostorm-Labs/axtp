@@ -6,13 +6,14 @@
       "name": "device.enrollmentStateChanged",
       "domain": "device",
       "status": "draft",
-      "description": "Emitted after device.setEnrollmentState actually changes the enrollment state, or after a device-internal policy modifies it (e.g. pairing code expiry fallback, server-side revoke).",
+      "description": "Emitted after device.setEnrollmentState actually changes the enrollment state, after device.unenroll succeeds and the device enters unenrolling or finishes cleanup, or after a device-internal policy modifies it (e.g. pairing code expiry fallback, server-side revoke).",
       "since": "1.0.0",
       "deprecated": false,
       "eventSchema": "DeviceEnrollmentStateChangedEvent",
       "severity": "info",
       "trigger": [
-        "device.setEnrollmentState"
+        "device.setEnrollmentState",
+        "device.unenroll"
       ],
       "capabilities": [
         "device.enrollment"

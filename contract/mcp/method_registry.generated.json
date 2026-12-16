@@ -89,7 +89,7 @@
       "name": "device.setEnrollmentState",
       "domain": "device",
       "status": "draft",
-      "description": "Set the enrollment state (bind success, unbind, clear failure, or sync server claim). State transitions must follow the enrollment state machine; an invalid transition returns INVALID_STATE. Emitted after the state actually changes by the device.enrollmentStateChanged event.",
+      "description": "Set the enrollment state (bind success, unbind, clear failure, or sync server claim). State transitions must follow the enrollment state machine; an invalid transition returns INVALID_STATE. Emitted after the state actually changes by the device.enrollmentStateChanged event. When the device is enrolled and the request comes from a session other than the cloud-reverse session, a device that declares supportsLocalUnenroll first calls device.unenroll and responds after the cloud succeeds; a cloud rejection is returned to the caller with its own code (NOT_SUPPORTED when the cloud reports RPC_METHOD_NOT_FOUND); an unreachable or temporarily failing cloud returns UNAVAILABLE.",
       "since": "1.0.0",
       "deprecated": false,
       "rpcOp": "request_response",
@@ -110,9 +110,45 @@
         "NOT_SUPPORTED",
         "INVALID_ARGUMENT",
         "INVALID_STATE",
-        "PERMISSION_DENIED"
+        "PERMISSION_DENIED",
+        "UNAVAILABLE",
+        "SEC_AUTH_REQUIRED"
       ],
       "idHex": "0x0104"
+    },
+    {
+      "id": 261,
+      "bitOffset": 4,
+      "name": "device.unenroll",
+      "domain": "device",
+      "status": "draft",
+      "description": "Device-initiated unenroll over the cloud-reverse channel. The cloud releases the enrollment of the device bound to the current session; the device enters unenrolling only after the success response and then cleans up locally. The device MUST set m.dst to the cloud service Endpoint ID. Identity is taken from the trusted session binding, not from parameters. Idempotent per device: the call succeeds again when the device has no active enrollment on the cloud. A workspace policy that forbids device-initiated unenroll returns PERMISSION_DENIED.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "DeviceUnenrollParams",
+      "responseSchema": "DeviceSetEnrollmentStateResult",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "device.enrollment"
+      ],
+      "events": [
+        "device.enrollmentStateChanged"
+      ],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "INVALID_STATE",
+        "PERMISSION_DENIED",
+        "BUSY",
+        "SEC_AUTH_REQUIRED",
+        "INTERNAL_ERROR",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x0105"
     },
     {
       "id": 769,

@@ -5,18 +5,18 @@ generated: true
 domain: device
 feature: device.enrollment
 registry: ../../../../contract/registry/domains/device/domain.yaml
-lastReviewed: 2026-06-16
+lastReviewed: 2026-12-16
 ---
 
 # AXTP device.enrollment 协议草案
 
-版本：v0.10（已采纳）
+版本：v0.11（已采纳，v0.11 为 Stage 40 修订）
 
 归属域：`device`（DomainId `0x01`）
 
 Capability ID：`device.enrollment`（capability `0x0102`）
 
-适用范围：未入管设备通过 pairing code 完成注册纳管、纳管状态查询和变更、纳管状态变化事件。
+适用范围：未入管设备通过 pairing code 完成注册纳管、纳管状态查询和变更、纳管状态变化事件；v0.11 起含设备主动解绑（`device.unenroll`，Device → Cloud）。
 
 ---
 
@@ -27,6 +27,7 @@ Capability ID：`device.enrollment`（capability `0x0102`）
 - 本文已采纳（见下方「采纳记录 (Adoption)」），machine 事实源为 `registry/domains/device/domain.yaml`（DomainId `0x01`）；YAML 与 generated 产物不一致时以 registry YAML 为准。
 - 域命名采用 `device.enrollment`（比 `device.binding` 更准确描述"未入管设备成为后台管理对象"的语义），方法名为 `device.getPairingCode`。
 - Legacy 命令 `GetBindCode` / `GetBindConfig` / `SetBindConfig` / `OnBindState` 的逐字段映射见 **Section 9**；binding → device.enrollment 的 generated legacy 文件更新本次不落地，留待 legacy-migration 专项处理（见 9.6 / 采纳记录 A.5）。
+- v0.11（2026-12-16，Stage 40 修订）新增设备主动解绑方法 `device.unenroll`（Device → Cloud，method `0x0105`）：设备请求云端释放自己的纳管，收到成功应答才本地清理；见 §3.5、§7.4 与「修订记录」。
 
 ---
 
@@ -43,10 +44,11 @@ DomainId `0x01` = `device`（device 域已存在并被 `device.getInfo` 使用�
 | method `device.getPairingCode` | `0x0102` | 1 | request `DeviceGetPairingCodeParams` / response `DevicePairingCodeInfo` |
 | method `device.getEnrollmentState` | `0x0103` | 2 | request `DeviceGetEnrollmentStateParams` / response `DeviceEnrollmentInfo` |
 | method `device.setEnrollmentState` | `0x0104` | 3 | request `DeviceSetEnrollmentStateParams` / response `DeviceSetEnrollmentStateResult`；触发 event |
-| event `device.enrollmentStateChanged` | `0x0102` | 0 | payload `DeviceEnrollmentStateChangedEvent`；trigger `device.setEnrollmentState`（device 域首个 event） |
+| method `device.unenroll` | `0x0105` | 4 | request `DeviceUnenrollParams` / response `DeviceSetEnrollmentStateResult`（复用）；v0.11 修订新增（Device → Cloud）；触发 event |
+| event `device.enrollmentStateChanged` | `0x0102` | 0 | payload `DeviceEnrollmentStateChangedEvent`；trigger `device.setEnrollmentState`（device 域首个 event）；v0.11 trigger 追加 `device.unenroll`，payload 不变 |
 | capability `device.enrollment` | `0x0102` | — | type `object`；schema `DeviceEnrollmentCapability` |
 
-低字节计数惯例（与 `software.config` / `software.updatePolicy` / `signage.playlist` 一致）：method / event / capability 各自独立从 `0x01` 起编号，三者可同号共存（不同命名空间）。method bitOffset 续编 `device.getInfo`（0）之后为 1/2/3；device 域原无 event，event bitOffset 从 0 起；均满足 generator `assertDomainBitOffsets` 从 0 起连续要求。
+低字节计数惯例（与 `software.config` / `software.updatePolicy` / `signage.playlist` 一致）：method / event / capability 各自独立从 `0x01` 起编号，三者可同号共存（不同命名空间）。method bitOffset 续编 `device.getInfo`（0）之后为 1/2/3/4；device 域原无 event，event bitOffset 从 0 起；均满足 generator `assertDomainBitOffsets` 从 0 起连续要求。v0.11 追加的 method `device.unenroll`（`0x0105` / bitOffset 4）续编在 `device.setEnrollmentState` 之后，不断号。
 
 ### A.2 Schema 名映射（草案 → registry）
 
@@ -62,7 +64,8 @@ DomainId `0x01` = `device`（device 域已存在并被 `device.getInfo` 使用�
 | `SetEnrollmentStateParams`（§6.6） | `DeviceSetEnrollmentStateParams` | 校验规则（enrolled 需 endpoint+reason 等）写入 description |
 | `SetEnrollmentStateResult`（§6.7） | `DeviceSetEnrollmentStateResult` | |
 | `EnrollmentStateChangedEvent`（§6.8） | `DeviceEnrollmentStateChangedEvent` | |
-| 草案 §5 capability 字段 | `DeviceEnrollmentCapability` | `supportsPairingCode` 等 7 字段 |
+| `UnenrollParams`（§6.9） | `DeviceUnenrollParams` | v0.11 新增，`device.unenroll` 请求；fieldId `0x01`–`0x02`（`reason`、`message`），校验规则写入 description |
+| 草案 §5 capability 字段 | `DeviceEnrollmentCapability` | `supportsPairingCode` 等 8 字段（v0.11 新增 `supportsLocalUnenroll`，fieldId `0x08`） |
 
 枚举值统一用 `candidate values include ...` 开放措辞（对齐 `device.info` 标杆），不写死枚举集合；`maxActivePairingCodes` / `pairingCodeLength` 用 `default` 表达默认值。
 
@@ -85,6 +88,21 @@ method 复用 common mvp 码：
 | `ENROLLMENT_CODE_EXPIRED` | `0x010A` | true | pairing code 已过期 |
 | `ENROLLMENT_CODE_ALREADY_USED` | `0x010B` | false | pairing code 已使用 |
 
+v0.11 修订（Stage 40）`device.unenroll` 的错误码决策——全部复用 registry 既有码（common 码加 `BUSY` `0x0005`、`UNAVAILABLE` `0x000F`，auth 域 `SEC_AUTH_REQUIRED` `0x1401`），不新增码：
+
+| Error | 来源 | 数值 | 用于 |
+|---|---|---:|---|
+| `PERMISSION_DENIED` | common | `0x0009` | unenroll（工作空间策略禁止设备自行解绑） |
+| `INVALID_STATE` | common | `0x0004` | unenroll（云端侧纳管记录状态不允许，如 `pending` 注册进行中） |
+| `INVALID_ARGUMENT` | common | `0x000A` | unenroll（`reason`、`message` 违反 schema） |
+| `NOT_SUPPORTED` | common | `0x0003` | unenroll（本部署未启用设备主动解绑）；旧云端对未登记 method 的通用应答 `RPC_METHOD_NOT_FOUND`（rpc `0x0036`）由设备按 `NOT_SUPPORTED` 处置，不单独声明 |
+| `BUSY` | common | `0x0005` | unenroll（该设备上行超过部署设定的频次） |
+| `INTERNAL_ERROR` | common | `0x000E` | unenroll（云端处理过程出错） |
+| `UNAVAILABLE` | common | `0x000F` | unenroll（云端暂不可用）；`device.setEnrollmentState` 追加声明：本地调用方触发解绑时这次没能向云端确认（见 §3.3.5） |
+| `SEC_AUTH_REQUIRED` | auth | `0x1401` | unenroll（会话没有可信设备绑定）；`device.setEnrollmentState` 追加声明：云端拒绝时原码回给本地调用方（见 §3.3.5） |
+
+`device.setEnrollmentState` 的 `errors` 在既有列表（`NOT_SUPPORTED`、`INVALID_ARGUMENT`、`INVALID_STATE`、`PERMISSION_DENIED`）末尾追加 `UNAVAILABLE`（`0x000F`）、`SEC_AUTH_REQUIRED`（`0x1401`）；这两个码只在本地调用方触发解绑时出现，线格式与 schema 不变。device 段业务错误码仍到 `0x010B`。
+
 ### A.4 限定采纳范围
 
 本次为**局部采纳（scoped）**，核心事实（3 method / 1 event / 8 schema / 状态机 / capability 主体）全部采纳；`[REVIEW-ASK]` 事实用安全默认值写入 YAML，标注 `[REVIEW-ADOPTED-SCOPED]`，确认后走 `amend-adopted-protocol`（Stage 40）：
@@ -94,7 +112,7 @@ method 复用 common mvp 码：
 - ⏸ **scoped 默认值**：`workspaceId` / `endpointId` 作为 `required: false` 摘要字段写入，隐私暴露策略待产品/安全确认。
 - ⏸ **scoped 保留**：`enrolledAt`、`triggerMethod` / `triggerId`、capability 的 `endpointTypes` / `supportedPurposes` / `maxActivePairingCodes` / `pairingCodeLength` 字段以开放措辞写入，待产品确认 P0 范围与具体上限。
 - ⏸ **scoped 保留**：`desiredState: "pending"` 方向维持 Server → Device（服务端通知设备 code 已提交）；设备是否可自行转入 pending 待确认。
-- ⏸ **保留**：是否需要独立 `device.revokeEnrollment` 方法——当前用 `setEnrollmentState(desiredState: "unmanaged")` 替代解绑；如需独立权限或流程则另建方法。
+- ✅ **已裁决（v0.11，2026-12-16）**：是否需要独立 `device.revokeEnrollment` 方法——设备主动解绑用新增方法 `device.unenroll`（Device → Cloud，见 §3.5），不另建 `device.revokeEnrollment`；云端发起的解绑仍用 `setEnrollmentState(desiredState: "unmanaged")`。v0.10 的保留项原文为「当前用 `setEnrollmentState(desiredState: "unmanaged")` 替代解绑；如需独立权限或流程则另建方法」，本次按"需要独立权限（工作空间策略）和不同流程（云端先释放）"裁决。
 - ⏸ **保留**：pairing code 生成方向（Device → Server 拉取，服务端 handler 生成）缓存策略待确认；`getPairingCode` 命名偏好（pairing code vs enrollment code）待产品最终确认。
 
 ### A.5 后续约束
@@ -104,6 +122,12 @@ method 复用 common mvp 码：
 - legacy mapping（binding → device.enrollment，§9.6）本次不落地到 `registry/legacy/legacy_mapping.yaml`，与 `software.config` / `software.updatePolicy` / `signage.playlist` 三个 sibling 采纳一致；generated legacy 文件更新留待 legacy-migration 专项处理。
 
 ---
+
+**v0.11 变更说明（Stage 40 修订：设备主动解绑）：**
+按 2026-12-16 用户确认的设计经 `amend-adopted-protocol` skill（Stage 40）修订已采纳草案，新增 Device → Cloud 的 request/response 方法 `device.unenroll`（method `0x0105`、bitOffset `4`、`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON）：设备在 cloud-reverse 会话 `APP_READY` 后请求云端释放自己的纳管（envelope 须显式 `m.dst` 定向云服务 Endpoint ID），云端按会话可信绑定的设备释放并应答；设备收到成功应答才进入 `unenrolling` 并本地清理到 `unmanaged`。新增 §3.5（方法）、§6.9（请求 schema `UnenrollParams`，registry 名 `DeviceUnenrollParams`）、§7.4（设备主动解绑 flow）和「修订记录」。
+配套修订：应答复用 `SetEnrollmentStateResult`（`state.state` 在本方法应答中恒为 `unmanaged`）；§3.4 状态机新增 `enrolled → unenrolling` 的设备发起触发；`device.enrollmentStateChanged` 的 `reason` 候选值加 `"device_reset"`、`triggerMethod` 候选值加 `"unenroll"`；capability `DeviceEnrollmentCapability` 新增 `supportsLocalUnenroll`（`0x08`）；`device.setEnrollmentState` 新增一种情形——设备处于 `enrolled` 且调用来自非 cloud-reverse 会话时，声明了 `supportsLocalUnenroll` 的设备先经 `device.unenroll` 取得云端结果（§3.3.6），其 errors 追加 `UNAVAILABLE`（`0x000F`）、`SEC_AUTH_REQUIRED`（`0x1401`）；采纳记录 A.1–A.4、§3.0、§4.0、§4.1、§5、§6.0、§6.6–§6.8、§8–§12、附录 A–D 同步。
+错误码全部复用 registry 既有码（common 加 `BUSY` `0x0005`、`UNAVAILABLE` `0x000F`，auth 域 `SEC_AUTH_REQUIRED` `0x1401`），本次不新增码。兼容性：纯新增，既有 id、bitOffset、fieldId、名称和 status 不变，`device.setEnrollmentState` 线格式与 schema 不变；旧设备不实现本方法、不声明 `supportsLocalUnenroll`，旧云端对未登记 method 回 `RPC_METHOD_NOT_FOUND`，会话保持。离线强制解绑、工作空间策略下发到设备、解绑验证码三项列为待确认问题（§12），不写入 YAML。
+本次不改既有示例的业务内容；工作空间策略是云端的管理面配置，不下发到设备；generated 产物由 Stage 50 重生成。
 
 **v0.10 变更说明（采纳）：**
 经 `adopt-protocol-draft` skill 采纳，machine 事实源落地为 `registry/domains/device/domain.yaml`（追加到已存在的 device domain，DomainId `0x01`）与 `registry/error/error_code.yaml`。本草案冻结为正式提案，标题区补 DomainId/capabilityId，并新增「采纳记录 (Adoption)」节记录已分配正式 ID、Schema 名映射、错误码决策、限定采纳范围与后续约束。
@@ -178,11 +202,11 @@ Schema 名加 `Device` 前缀（`EnrollmentInfo` → `DeviceEnrollmentInfo` 等�
 | 这个能力做什么 | 让未入管设备通过 pairing code / enrollment state 成为后台可管理对象。 |
 | 当前状态 | draft（已采纳局部 / scoped，见「采纳记录 (Adoption)」） |
 | 是否可直接实现 | 否（草案为提案，未生成）；machine 事实源为 `registry/domains/device/domain.yaml`，generated 产物待 Stage 50 重生成。 |
-| 主要交互 | RPC + EVENT |
+| 主要交互 | RPC + EVENT（v0.11 起含 Device → Cloud 的 `device.unenroll`，见 §3.5） |
 | 是否使用 STREAM | 否 |
 | Registry readiness | adopted（scoped）— YAML 已写入 |
 | Conformance | needed（待 Stage 50 generated 后补 conformance cases） |
-| 主要未决问题 | pairing code 生成方向、endpoint 关联字段、解绑语义和跨域副作用仍需确认。 |
+| 主要未决问题 | pairing code 生成方向、endpoint 关联字段、解绑语义和跨域副作用仍需确认。v0.11 追加：设备主动解绑的离线强制解绑、工作空间策略下发到设备、解绑验证码（见 §12）。 |
 
 ---
 
@@ -210,9 +234,9 @@ Schema 名加 `Device` 前缀（`EnrollmentInfo` → `DeviceEnrollmentInfo` 等�
 
 ## 1. 功能说明
 
-`device.enrollment` 用于设备注册、pairing code 获取、纳管状态查询和变更。它描述"未入管设备成为后台管理对象"的过程，不属于认证会话（`auth.*`），也不属于 room 业务域（`room.*`）。
+`device.enrollment` 用于设备注册、pairing code 获取、纳管状态查询和变更；v0.11 起也用于设备主动解绑（`device.unenroll`，Device → Cloud，设备请求云端释放自己的纳管）。它描述"未入管设备成为后台管理对象"以及"已纳管设备经云端确认后离开工作空间"的过程，不属于认证会话（`auth.*`），也不属于 room 业务域（`room.*`）。
 
-本文落实 `workspace/flows/signage-device-management.md` 中对 legacy `GetBindCode` / `GetBindConfig` / `SetBindConfig` / `OnBindState` 的最终定域。当前 generated 协议未包含这些方法或事件；本文所有 method、event、schema 均为候选，正式数值为 `TBD after adoption`。
+本文落实 `workspace/flows/signage-device-management.md` 中对 legacy `GetBindCode` / `GetBindConfig` / `SetBindConfig` / `OnBindState` 的最终定域。这些方法与事件已于 v0.10 采纳并进入 generated 协议，v0.11 追加 `device.unenroll`；正式数值见「采纳记录 A.1」，与 registry 不一致时以 registry 为准。
 
 **关键证据：** legacy device-sdk 实测中 `GetBindCode` 响应包含 `expiresInSeconds: 1800`（测试 `src/sdk.spec.ts` 中 `createServerSdk register wires command/event handlers` 断言失败暴露）。草案必须保留 `expiresInSeconds` 字段。
 
@@ -224,9 +248,11 @@ Schema 名加 `Device` 前缀（`EnrollmentInfo` → `DeviceEnrollmentInfo` 等�
 |---|---|
 | 包含 | pairing code 获取和刷新、过期时间、纳管状态查询、纳管状态设置、纳管状态变化事件。 |
 | 包含 | enrollment 后关联的 endpoint 摘要（endpointId、type、displayName）。 |
+| 包含 | 设备主动解绑（`device.unenroll`，Device → Cloud，v0.11）：设备请求云端释放自己的纳管，收到成功应答才本地清理；本地调用方经 `device.setEnrollmentState(desiredState: "unmanaged")` 触发的解绑也先经云端确认（见 §3.5、§3.3.6）。 |
 | 不包含 | 登录、token、session 鉴权；这些属于 `auth.*`。 |
 | 不包含 | room 名称、room profile 修改；enrollment 完成后的 room endpoint 信息属于 `room.info`。 |
 | 不包含 | 设备静态身份、硬件型号、软件版本；这些属于 `device.info` 或 `software.*`。 |
+| 不包含 | 工作空间"是否允许设备自行解绑"策略的下发：策略只在云端管理面配置和强制，设备调用 `device.unenroll` 被拒时才得知（见 §12）；离线强制解绑：设备未收到 `device.unenroll` 成功应答前不自行解绑（见 §12）。 |
 | 数据面 | 不使用 STREAM；所有交互通过 RPC method/event。 |
 
 ---
@@ -240,8 +266,11 @@ Schema 名加 `Device` 前缀（`EnrollmentInfo` → `DeviceEnrollmentInfo` 等�
 | `device.getPairingCode` (`0x0102`) | query / action | 获取或刷新设备纳管 pairing code。 | `GetPairingCodeParams` | `PairingCodeInfo` | 否 | adopted(scoped) |
 | `device.getEnrollmentState` (`0x0103`) | query | 查询当前纳管状态。 | `GetEnrollmentStateParams` | `EnrollmentInfo` | 否 | adopted(scoped) |
 | `device.setEnrollmentState` (`0x0104`) | command | 设置纳管状态（绑定成功、解绑等）。 | `SetEnrollmentStateParams` | `SetEnrollmentStateResult` | 是，状态变化后触发 `device.enrollmentStateChanged`。 | adopted(scoped) |
+| `device.unenroll` (`0x0105`) | command（Device → Cloud） | 请求云端释放设备自己的纳管（设备主动解绑）。 | `UnenrollParams` | `SetEnrollmentStateResult` | 是，设备收到成功应答进入 `unenrolling`、清理完成进入 `unmanaged` 后各触发一次 `device.enrollmentStateChanged`。 | adopted（v0.11 修订） |
 
 > 已采纳（局部）。methodId / bitOffset 已分配，见「采纳记录 A.1」；registry schema 名加 `Device` 前缀（`GetPairingCodeParams` → `DeviceGetPairingCodeParams` 等），见 A.2。
+>
+> v0.11 追加 method `device.unenroll`（`0x0105` / bitOffset 4，Device → Cloud）：`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON（cloud-reverse 通道）、建议超时 10 秒；应答复用 `SetEnrollmentStateResult`，见 §3.5。
 
 ### 3.1 `device.getPairingCode`
 
@@ -448,12 +477,12 @@ success:
 | 项 | 内容 |
 |---|---|
 | 目的 | 设置纳管状态（绑定成功、解绑、清除失败状态或同步服务端认领结果）。 |
-| 调用类型 | command（Server → Device 为主） |
+| 调用类型 | command（Server → Device 为主；设备处于 `enrolled` 且调用来自非 cloud-reverse 会话时，声明了 `supportsLocalUnenroll` 的设备先经 `device.unenroll` 取得云端结果，见 §3.3.6） |
 | Params Schema | `SetEnrollmentStateParams` |
 | Result Schema | `SetEnrollmentStateResult` |
 | 事件触发 | 状态实际变化后触发 `device.enrollmentStateChanged`。 |
 | 幂等 / 异步 | 对同一 `desiredState` + `reason` 可幂等；解绑可能异步。 |
-| 常见错误 | `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED` |
+| 常见错误 | `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `INVALID_STATE`, `PERMISSION_DENIED`, `UNAVAILABLE`, `SEC_AUTH_REQUIRED` |
 
 #### 3.3.1 请求参数 Params：`SetEnrollmentStateParams`
 
@@ -462,7 +491,7 @@ success:
 | 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
 | `desiredState` | string | yes | `"enrolled"`, `"unmanaged"`, `"failed"`, `"pending"` | none | 目标状态。 |
-| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"unknown"` | `"unknown"` | 状态变化原因。 |
+| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"device_reset"`, `"unknown"` | `"unknown"` | 状态变化原因。v0.11 候选值加 `"device_reset"`（恢复出厂设置前解绑；本地调用方触发解绑时原样带入 `device.unenroll`，见 §3.3.6）。 |
 | `endpoint` | `EnrollmentEndpointSummary` | no | see schema | omitted | enrollment 成功后关联的 endpoint 摘要。 |
 | `message` | string | no | human-readable | omitted | 失败、解绑或修复说明。 |
 
@@ -554,7 +583,7 @@ error:
 
 | Event | 触发条件 | Payload Schema | 客户端处理建议 |
 |---|---|---|---|
-| `device.enrollmentStateChanged` | 状态实际变化时触发。 | `EnrollmentStateChangedEvent` | 更新纳管页面、设备列表和后续 room endpoint 操作门禁；事件丢失时调用 `device.getEnrollmentState` 校准（完整事件定义见 §4.1）。 |
+| `device.enrollmentStateChanged` | 状态实际变化时触发。v0.11：本地调用方触发解绑（见 §3.3.6）经 `device.unenroll` 成功后同样触发，`triggerMethod` 为 `"setEnrollmentState"`，`reason` 可为新增候选值 `"device_reset"`；设备主动解绑路径的事件（`triggerMethod` 为新增候选值 `"unenroll"`）见 §3.5.4。 | `EnrollmentStateChangedEvent` | 更新纳管页面、设备列表和后续 room endpoint 操作门禁；事件丢失时调用 `device.getEnrollmentState` 校准（完整事件定义见 §4.1）。 |
 
 ```json
 {
@@ -588,6 +617,8 @@ error:
 | `INVALID_ARGUMENT` | common | desiredState 或 endpoint 字段非法。 |
 | `INVALID_STATE` | common | 当前状态不允许变更（如未纳管设备请求解绑、跳过 `pending` 直接设 `enrolled`）。 |
 | `PERMISSION_DENIED` | common | 无权执行此操作。 |
+| `UNAVAILABLE` | common（`0x000F`） | v0.11 追加声明，只在本地调用方触发解绑时出现（见 §3.3.6）：这次没能向云端确认——没有 cloud-reverse 会话，或 `device.unenroll` 不可达、超时、`BUSY`、`INTERNAL_ERROR`、`UNAVAILABLE`。设备保持 `enrolled` 并保留「解绑未确认」标记，联网后自动继续。 |
+| `SEC_AUTH_REQUIRED` | auth（`0x1401`） | v0.11 追加声明，只在本地调用方触发解绑时出现：云端因会话没有可信设备绑定拒绝 `device.unenroll`，设备原码回给本地调用方并清除标记。 |
 
 #### 3.3.6 规则
 
@@ -597,6 +628,14 @@ error:
 - 状态实际变化后 SHOULD 触发 `device.enrollmentStateChanged`（op=6）；状态未变化时 MAY 成功返回且 MAY 不触发事件。
 - 状态转换 MUST 符合 §3.4 状态机表；违反转换路径返回 `INVALID_STATE`。
 - `desiredState: "enrolled"` 时 `endpoint` 必填且 `reason` 必填；`type = "room"` 时 `endpoint.profileId` 必填（见 §6.2 / §6.6 校验规则）。
+- **本地调用方触发解绑（v0.11）**：设备处于 `enrolled` 且调用来自非 cloud-reverse 会话（本地客户端）时，声明了 `supportsLocalUnenroll`（见 §5）的设备先按本节既有规则做参数、权限、状态机校验，不通过就按既有错误回给调用方，不调用云端；通过后设备代为调用 `device.unenroll`（§3.5，`reason`、`message` 原样带入），只向云端尝试一次，并按这一次的结果应答本地调用方：
+  - 云端成功：设备进入 `unenrolling` 后应答成功，形状同 §3.3.2（`state.state = unenrolling`），之后清理完成再到 `unmanaged`。
+  - 云端明确拒绝：`PERMISSION_DENIED`、`INVALID_STATE`、`INVALID_ARGUMENT`、`SEC_AUTH_REQUIRED` 原码应答，`NOT_SUPPORTED` 和 `RPC_METHOD_NOT_FOUND` 回 `NOT_SUPPORTED`；设备清除「解绑未确认」标记，保持 `enrolled`。
+  - 这次没能向云端确认：当前没有 cloud-reverse 会话，或云端不可达、超时、`BUSY`、`INTERNAL_ERROR`、`UNAVAILABLE`，回 `UNAVAILABLE`；设备保持 `enrolled`，标记保留。`UNAVAILABLE` 在这条路径上的含义是"这次没能向云端确认，设备已记下，联网后自动继续"。
+  - 没列出的错误码：按 §3.5.6「应答分类（设备）」的兜底归类处理，归入终态拒绝的用原码或近似码回给调用方并清除标记，归入未确认的回 `UNAVAILABLE`。
+  - 之后的结果：成功时设备发 `device.enrollmentStateChanged`（`triggerMethod: "setEnrollmentState"`，`triggerId` 是本地那次 `device.setEnrollmentState` 请求的 `id`）；之后被云端终态拒绝或到重试上限时状态不变、没有事件。两种情况调用方都可以重发同样的 `device.setEnrollmentState(desiredState: "unmanaged")` 取同步结果：仍在途就再等一次，已结束就按结果应答。标记存在期间再收到本地解绑调用，按同一条规则处理，再发一次 `device.unenroll`，由云端幂等保证结果一致，`reason`、`message` 以最新一次请求为准。
+- 本地调用方调用本方法的超时 SHOULD 不短于 `device.unenroll` 的建议超时（10 秒），因为这条路径只向云端尝试一次就应答。
+- 以下情形行为不变（v0.11 未改）：来自 cloud-reverse 会话（云端）的调用，走本节既有规则，设备不调用 `device.unenroll`；本地状态不是 `enrolled`（从 `failed`、`pairing_available` 放弃注册按既有行为本地处理，不需要云端）；没有声明 `supportsLocalUnenroll` 的设备，本地立即解绑。
 - 草案阶段不得分配正式 methodId、bitOffset 或 fieldId。
 
 
@@ -623,6 +662,7 @@ error:
 | `pending` | `enrolled` | `device.setEnrollmentState(desiredState: "enrolled", reason: "pairing_code_used"/"server_claimed")` | `endpoint` 必填 | 注册成功；下发 endpoint 信息。 |
 | `pending` | `failed` | `device.setEnrollmentState(desiredState: "failed")` | `message` 必填 | 注册失败（如工作空间配额不足）。 |
 | `enrolled` | `unenrolling` | `device.setEnrollmentState(desiredState: "unmanaged", reason: "user_unenrolled"/"admin_reset")` | `reason` 推荐 | 发起解绑；`disconnectExpected` 可能为 `true`。 |
+| `enrolled` | `unenrolling` | `device.unenroll` 成功应答（设备发起，见 §3.5） | — | 设备主动解绑（v0.11）：云端释放纳管后设备才进入 `unenrolling`，再清理到 `unmanaged`。 |
 | `unenrolling` | `unmanaged` | 设备清理完成 | — | 异步完成；由设备内部触发。 |
 | `failed` | `pending` | `device.setEnrollmentState(desiredState: "pending")` | — | 重试注册。 |
 | `failed` | `unmanaged` | `device.setEnrollmentState(desiredState: "unmanaged")` | — | 放弃注册；重置设备。 |
@@ -632,6 +672,169 @@ error:
 
 > **与 flow 对齐说明**：`workspace/flows/signage-device-management.md` Section 5 阶段3 序列图为可读性省略了 `pairing_available → pending` 中间状态，直接展示 `device.getPairingCode → device.setEnrollmentState(desiredState: "enrolled")`。实际状态转换以本节状态机为准；`pairing_available → pending` 转换可由服务端内部触发而不通知设备（服务端内部直接跳到 `enrolled`），见 §3.3（`desiredState: "pending"` 转换）与 Flow 7.1。
 
+> **v0.11 补充（设备主动解绑）**：`enrolled → unenrolling` 多了一个触发来源——`device.unenroll` 的成功应答（设备发起）；设备 MUST 只在本地状态为 `enrolled` 时发起 `device.unenroll`，收到成功应答才转换。设备已在 `unenrolling` 或 `unmanaged` 时收到 `device.unenroll` 成功应答（应答晚到或重发），不改变状态、不发事件。`setEnrollmentState(desiredState: "unmanaged")` 在 `unenrolling` 或 `unmanaged` 下按既有规则处理（回 `INVALID_STATE` 或按「状态未变化 MAY 成功返回」成功），云端把成功和 `INVALID_STATE` 都视为已收敛（并发时的处理见 §3.5.6）。
+
+
+### 3.5 `device.unenroll`
+
+| 项 | 内容 |
+|---|---|
+| 目的 | 设备请求云端释放自己的纳管（设备主动解绑，Device → Cloud）：云端释放后应答，设备收到成功应答才进入 `unenrolling` 并本地清理到 `unmanaged`。 |
+| 调用类型 | command（Device → Cloud，处理方为云端；设备在 cloud-reverse 会话 `APP_READY` 后发起） |
+| Params Schema | `UnenrollParams` |
+| Result Schema | `SetEnrollmentStateResult`（复用 `device.setEnrollmentState` 的结果 schema，见 §6.7） |
+| 事件触发 | 云端处理本方法，不直接触发事件。设备收到成功应答进入 `unenrolling` 时、本地清理完成进入 `unmanaged` 时各触发一次 `device.enrollmentStateChanged`（见 §3.5.4）。 |
+| 幂等 / 异步 | 按设备幂等：云端已无该设备的纳管记录时再次调用回幂等成功，不重复记审计。设备侧清理异步；设备重发时换新的请求 `id`。 |
+| 建议超时 | 10 秒（与 license 上行方法一致）；重试退避和上限由实现确定。 |
+| 常见错误 | `SEC_AUTH_REQUIRED`, `PERMISSION_DENIED`, `INVALID_STATE`, `NOT_SUPPORTED`, `INVALID_ARGUMENT`, `BUSY`, `UNAVAILABLE`, `INTERNAL_ERROR` |
+
+#### 3.5.1 请求参数 Params：`UnenrollParams`
+
+字段见 6.9。
+
+| 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
+|---|---|---:|---|---|---|
+| `reason` | string | no | `"user_unenrolled"`, `"device_reset"`, `"unknown"` | `"user_unenrolled"` | 设备侧解绑原因。`"user_unenrolled"`：用户在本机操作；`"device_reset"`：恢复出厂设置前解绑。云端遇到未识别的值按 `"unknown"` 处理，不因此拒绝。 |
+| `message` | string | no | 最长 512 字符 | omitted | 人类可读说明，供审计（如触发解绑的本机操作）。超长或类型不符返回 `INVALID_ARGUMENT`。 |
+
+请求不带目标参数：解绑的对象恒为当前会话可信绑定的设备。本方法不声明封闭空参数，未知可选字段按通用 unknown-field policy 跳过。
+
+#### 3.5.2 返回结果 Result：`SetEnrollmentStateResult`
+
+复用 `device.setEnrollmentState` 的结果 schema，字段不变，语义按本方法扩写。字段见 6.7。
+
+| 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
+|---|---|---:|---|---|---|
+| `state` | `EnrollmentInfo` | yes | see schema | none | 云端释放后的纳管状态。本方法应答中 `state.state` 恒为 `unmanaged`：表示云端侧记录已释放，设备仍要完成本地 `unenrolling` 清理。 |
+| `disconnectExpected` | boolean | no | `true` / `false` | `false` | 释放后管理会话是否预期关闭。 |
+
+#### 3.5.3 d block 示例
+
+request:
+
+```json
+{
+  "id": 6,
+  "method": "device.unenroll",
+  "params": {
+    "reason": "user_unenrolled",
+    "message": "User removed the device from this workspace on the device."
+  }
+}
+```
+
+读法：设备在本地状态为 `enrolled`、cloud-reverse 会话进入 `APP_READY` 后发起。示例只展示 RPC `d` block；envelope 的 `m.dst` MUST 显式设为云服务 Endpoint ID（缺省目标是设备自己），缺少该 ID 时禁止回退默认路由。`reason` 缺省为 `"user_unenrolled"`，恢复出厂前解绑用 `"device_reset"`；`message` 可省略。
+
+success:
+
+```json
+{
+  "id": 6,
+  "status": {
+    "ok": true,
+    "code": 0
+  },
+  "result": {
+    "state": {
+      "state": "unmanaged",
+      "deviceId": "device-7f3a2e1b"
+    },
+    "disconnectExpected": true
+  }
+}
+```
+
+读法：`state.state: "unmanaged"` 表示云端侧记录已释放，此时设备本地仍是 `enrolled`，要自己完成 `enrolled → unenrolling → unmanaged`；`workspaceId` / `endpoint` / `enrolledAt` 随释放不再填充。`disconnectExpected: true` 表示清理完成后管理连接预期关闭，设备不把这次断连当故障、不以已纳管身份自动重连。云端已无该设备的纳管记录时重发，得到同样的成功应答（幂等）。
+
+error:
+
+```json
+{
+  "id": 6,
+  "status": {
+    "ok": false,
+    "code": 9
+  }
+}
+```
+
+读法：`PERMISSION_DENIED`（0x0009）表示工作空间策略禁止设备自行解绑，云端不释放，设备保持 `enrolled` 并提示联系管理员，不自动重发。失败响应不带 `result`，诊断文本不是线合同；其余错误见 §3.5.5。
+
+#### 3.5.4 可能触发的事件
+
+| Event | 触发条件 | Payload Schema | 客户端处理建议 |
+|---|---|---|---|
+| `device.enrollmentStateChanged` | 设备收到成功应答、`enrolled → unenrolling` 时触发一次；本地清理完成、`unenrolling → unmanaged` 时再触发一次。被云端拒绝、应答未确认或应答晚到时不触发。 | `EnrollmentStateChangedEvent` | 两次事件的 `triggerId` 相同。第一次 `previousState: "enrolled"`、`reason` 取请求值；`triggerMethod` 按入口取 `"unenroll"`（本机界面、恢复出厂流程，`triggerId` 为 `device.unenroll` 请求的 `id`；跨会话重发后成功取重发那次请求的 `id`）或 `"setEnrollmentState"`（本地调用方经 `device.setEnrollmentState(desiredState: "unmanaged")` 触发，`triggerId` 为本地那次请求的 `id`，见 §3.3.6）。云端和本地客户端收到事件后调用 `device.getEnrollmentState` 校准；事件本身不作为释放依据，释放依据见 §3.5.6。 |
+
+第一次事件（本机界面路径）：
+
+```json
+{
+  "event": "device.enrollmentStateChanged",
+  "intent": 1,
+  "data": {
+    "previousState": "enrolled",
+    "reason": "user_unenrolled",
+    "triggerMethod": "unenroll",
+    "triggerId": "6",
+    "state": {
+      "state": "unenrolling",
+      "deviceId": "device-7f3a2e1b",
+      "workspaceId": "ws-2c8e1a90",
+      "endpoint": {
+        "endpointId": "room-9f4a2e1c",
+        "type": "room",
+        "displayName": "Boardroom A",
+        "profileId": "<PROFILE_ID>"
+      },
+      "enrolledAt": "2026-06-11T10:02:00Z",
+      "updatedAt": "2026-06-11T11:30:00Z"
+    }
+  }
+}
+```
+
+读法：`triggerId` 取 §3.5.3 request 示例的 `id`（本例 `6`）；本地清理完成后的第二次事件为 `previousState: "unenrolling"`、`state.state: "unmanaged"`，`triggerMethod` / `triggerId` 与第一次相同。
+
+#### 3.5.5 错误
+
+| Error | 类别 | 说明 |
+|---|---|---|
+| `SEC_AUTH_REQUIRED` | auth（`0x1401`） | 会话没有可信设备绑定。云端不释放；设备清除「解绑未确认」标记、不重试，先恢复设备绑定。 |
+| `PERMISSION_DENIED` | common（`0x0009`） | 工作空间策略禁止设备自行解绑。云端不释放；设备清除标记，提示"工作空间禁止设备自行解绑，请联系管理员"。 |
+| `INVALID_STATE` | common（`0x0004`） | 云端侧该设备的纳管记录处于其他状态（如 `pending` 注册进行中）。设备清除标记，提示稍后再试；云端侧的 `pending` 不会因为重试自行收敛，不自动重试。 |
+| `NOT_SUPPORTED` | common（`0x0003`） | 本部署未启用设备主动解绑。设备清除标记，提示改由管理员在云端解绑。旧云端对未登记的 method 回 `RPC_METHOD_NOT_FOUND`（`0x0036`），设备按 `NOT_SUPPORTED` 处置；两种情况会话都保持。 |
+| `INVALID_ARGUMENT` | common（`0x000A`） | `reason`、`message` 不符合 schema（如 `message` 超过 512 字符）。只拒绝本次请求，会话保持；设备清除标记，修正参数后由用户重新发起。 |
+| `BUSY` | common（`0x0005`） | 该设备上行超过部署设定的频次。设备保持 `enrolled`，标记保留，退避后重发。 |
+| `INTERNAL_ERROR` | common（`0x000E`） | 云端处理过程出错。设备保持 `enrolled`，标记保留，退避后重发，受重试上限约束。 |
+| `UNAVAILABLE` | common（`0x000F`） | 云端暂不可用。设备保持 `enrolled`，标记保留，退避后重发。 |
+
+> 超时和不可达没有错误码，设备按 `UNAVAILABLE` 一类处置（未确认，保留标记）。没列出的错误码按 §3.5.6 的兜底归类处理。
+
+#### 3.5.6 规则
+
+- Request MUST 使用 `op=7`。
+- Success / Error Response MUST 使用 `op=8`，并回显 Request 的 `d.id`。
+- 失败响应 MUST NOT 携带业务 `result`；诊断文本不是线合同。
+- **调用方向与寻址**：本方法由设备在 cloud-reverse 会话进入 `APP_READY` 后发起。Request 缺省 `m.dst` 指向当前会话的逻辑服务端（即设备自己），因此设备 MUST 显式设置 `m.dst` 为云服务 Endpoint ID；该 ID 由设备从可信服务配置取得，缺少该 ID 时 MUST NOT 回退默认路由，也不从 `sid` 或未经验证的对端声明推导目标。
+- **不转发**：本方法只能由设备自身的纳管模块发起。设备 MUST NOT 把非自身发起的 `device.unenroll` Request（例如本地客户端或下级节点发来、`m.dst` 指向云端的请求）发往云端：云端按会话可信绑定的设备处理，转发会让别的主体借这台设备的身份解绑，还会绕过 §3.3.6 的设备侧校验。设备收到这类 Request 时一律回 `NOT_SUPPORTED`（`m.dst` 指向设备自己的和指向云端的都一样），也不得以自身名义重新发起；本地客户端要解绑走 §3.3.6。
+- **身份**：云端只取当前会话可信绑定的设备，MUST NOT 以 `params`、自报的 `m.src` 或裸 `sid` 作为授权依据；请求不带目标参数，设备只能解绑自己。会话没有可信设备绑定回 `SEC_AUTH_REQUIRED`。
+- **参数**：`reason` 缺省为 `"user_unenrolled"`，未识别的值按 `"unknown"` 处理，不因此拒绝；`message` 最长 512 字符，超长或类型不符回 `INVALID_ARGUMENT`。
+- **云端校验顺序**（前一步不通过就不进入下一步）：① 会话不在 `APP_READY` 或 `sid` 无效由核心会话层拒绝，不进入本方法；② 方法可用性：本部署未启用设备主动解绑回 `NOT_SUPPORTED`，方法未登记回 `RPC_METHOD_NOT_FOUND`；③ 身份：无可信设备绑定回 `SEC_AUTH_REQUIRED`；④ 限频：该设备上行超过部署设定的频次回 `BUSY`；⑤ 参数不符合 schema 回 `INVALID_ARGUMENT`；⑥ 纳管记录：已无记录回幂等成功（`state.state = unmanaged`，不重复记审计），有有效纳管进入下一步，其他状态（如 `pending` 注册进行中）回 `INVALID_STATE`；⑦ 策略：工作空间禁止设备自行解绑回 `PERMISSION_DENIED`，不释放；⑧ 释放：移出工作空间、解绑 endpoint、停止下发管理指令，记录 `reason`、`message`、时间和会话身份（`message` 等设备提供的文本在审计展示时按不可信文本转义），回成功（`state.state = unmanaged`，`disconnectExpected` 表示释放后管理会话是否预期关闭）；⑨ 处理过程出错回 `INTERNAL_ERROR`。工作空间策略是云端的管理面配置，不属于线合同。
+- **幂等**：本方法按设备幂等。应答丢失或会话中断后设备重发（换新的请求 `id`），云端只会重复"确保已释放"：已无纳管记录时回幂等成功，不重复记审计；重放不能解绑别的设备。
+- **应答之后（云端）**：到设备断开或宽限期（部署确定）结束之前 SHOULD 保持会话，让设备的重试和事件能送达。释放 MUST NOT 阻止该设备以设备身份重建 cloud-reverse 会话，也 MUST NOT 撤销设备的可信绑定：可信设备绑定属于设备身份，不随工作空间归属消失（未纳管设备本来就要能连接才能调用 `device.getPairingCode`）。重发与其他请求走同一条校验链，云端不区分重发；已无纳管记录时按上面的幂等规则回成功。
+- **释放依据（云端）**：`device.enrollmentStateChanged` 事件和 `device.getEnrollmentState` 的校准结果本身都不作为释放工作空间归属的依据；事件只触发云端调用校准，校准本身只更新云端记录的设备状态（设备自报的状态、是否仍在管理中）。工作空间归属只以下列各项为释放依据：(a) 通过策略检查的 `device.unenroll` 请求；(b) 云端管理面的操作；(c) 校准为 `unenrolling` 或 `unmanaged` 时按部署规则的释放，它等同于 (a)，必须同时满足：本部署已启用设备主动解绑，且释放时点该设备所属工作空间的策略允许设备自行解绑；校准只作用于发起校准的会话可信绑定的设备，云端 MUST NOT 用响应里自报的 `deviceId` 等字段去匹配记录；释放对象只限校准时点的那条纳管记录；云端 MUST 记审计并标明来源是校准。这条审计和第 ⑧ 步的审计里，设备提供的文本（`message`、`endpoint.displayName` 等）在展示时一律按不可信文本转义。策略禁止时只能由管理面处理。这条规则对调用了本方法的设备和没调用的设备都成立。
+- **何时发起（设备）**：设备声明了 `supportsLocalUnenroll` 且本地状态是 `enrolled` 时，才从本机界面、恢复出厂流程直接调用本方法；其他状态的放弃走 §3.4 既有规则（`pairing_available → unmanaged`、`failed → unmanaged`），不调用本方法。来自 cloud-reverse 会话（云端）的 `device.setEnrollmentState(desiredState: "unmanaged")` 走 §3.3 既有行为，设备不调用本方法；非 cloud-reverse 会话上本地调用方的解绑见 §3.3.6。
+- **状态转换的触发**：设备 MUST 在收到成功应答后才进入 `enrolled → unenrolling`，再清理本地纳管数据，完成后 `unenrolling → unmanaged`。收到任何应答时本地已经不在 `enrolled`（如云端先下发了解绑），设备不改变状态、不发事件、不提示、不重发。
+- **事件**：成功路径发两次 `device.enrollmentStateChanged`（op=6），`triggerId` 相同。第一次在进入 `unenrolling` 时：`previousState: "enrolled"`、`reason` 取请求值；第二次在进入 `unmanaged` 时：`previousState: "unenrolling"`。`triggerMethod` 按入口取值：本机界面、恢复出厂流程为 `"unenroll"`，`triggerId` 为本方法请求的 `id`（跨会话重发后成功的，取重发那次请求的 `id`）；本地调用方路径为 `"setEnrollmentState"`，`triggerId` 为本地那次 `device.setEnrollmentState` 请求的 `id`。
+- **应答分类（设备）**，分三类：
+  - 终态拒绝——清除标记，不自动重发：`PERMISSION_DENIED`，提示"工作空间禁止设备自行解绑，请联系管理员"；`NOT_SUPPORTED` 或 `RPC_METHOD_NOT_FOUND`，提示改由管理员在云端解绑；`INVALID_STATE`，提示稍后再试（云端侧的 `pending` 不会因为重试自行收敛）；`INVALID_ARGUMENT`，修正参数后由用户重新发起；`SEC_AUTH_REQUIRED`，先恢复设备绑定。
+  - 未确认——保留标记，自动继续：`BUSY`、超时、不可达、`INTERNAL_ERROR`、`UNAVAILABLE`。设备保持 `enrolled`，退避后重发；重试有上限（由实现确定），达到上限后停止自动重试并提示"解绑未完成，请检查网络后重试"，标记保留，下次会话仍重发。`INTERNAL_ERROR` 在 registry 标 `retryable: false`，这里按 license 先例归入"稍后重试"，受同一上限约束。
+  - 没列出的错误码：`RPC_PARAM_INVALID` 按 `INVALID_ARGUMENT`，`RPC_METHOD_NOT_SUPPORTED`、`CAPABILITY_METHOD_UNSUPPORTED` 按 `NOT_SUPPORTED`，`NOT_FOUND` 和其余未列出的码归入未确认，受重试上限约束。
+- **「解绑未确认」标记**：请求没有得到成功应答时设备保留标记，内容是 `reason`、`message` 和发起时的纳管标识（`enrolledAt`、`workspaceId`、`endpoint.endpointId`，见附录 B）。每次进入 cloud-reverse `APP_READY` 时，只有三个条件都成立才先幂等重发本方法（换新的请求 `id`），再处理其他业务：标记存在；本地状态仍是 `enrolled`；纳管标识与当前一致。一致的判定：`enrolledAt` 两边都存在且相同，`workspaceId`、`endpoint.endpointId` 两边都空或都相同；`enrolledAt` 任一边取不到、其余标识一边空一边有，都算不一致。会话建不起来时标记保留，下次再试。标记在以下情况清除：收到成功应答；本地状态因为任何其他原因离开 `enrolled`（云端下发解绑、服务端撤销、本地清理完成）；终态拒绝；重发前发现纳管标识不一致（丢弃标记、不重发，提示用户重新发起解绑）。断电恢复时状态不是 `enrolled` 就丢弃标记。标记的落盘次序见附录 B。
+- **断连与重连**：清理完成后按 `disconnectExpected` 预期管理连接关闭；设备 MUST NOT 把这次断连当故障，MUST NOT 以已纳管身份自动重连。
+- **并发**：云端下发 `device.setEnrollmentState(desiredState: "unmanaged")` 与本方法并发时两路都收敛到 `unmanaged`：设备先处理完本方法，后到的云端命令在 `unenrolling` 或 `unmanaged` 下按 §3.3 既有规则应答（`INVALID_STATE` 或成功），云端都视为已收敛；设备先处理云端命令，本方法的应答不改变状态、不发事件。
+
 ---
 
 ## 4. 事件
@@ -640,9 +843,9 @@ error:
 
 | Event | 触发条件 | Payload Schema | 客户端处理建议 | 状态 |
 |---|---|---|---|---|
-| `device.enrollmentStateChanged` (`0x0102`) | pairing code 被使用、纳管成功、解绑、纳管失败或状态被服务端同步。 | `EnrollmentStateChangedEvent` | 更新纳管页面、设备列表和后续 room endpoint 操作门禁。 | adopted(scoped) |
+| `device.enrollmentStateChanged` (`0x0102`) | pairing code 被使用、纳管成功、解绑、纳管失败或状态被服务端同步；v0.11 起含设备主动解绑成功（`device.unenroll` 成功应答后进入 `unenrolling`，以及清理完成进入 `unmanaged`，见 §3.5.4）。 | `EnrollmentStateChangedEvent` | 更新纳管页面、设备列表和后续 room endpoint 操作门禁。 | adopted(scoped) |
 
-> 已采纳（局部）。eventId `0x0102` / bitOffset `0`，device 域首个 event；payload `DeviceEnrollmentStateChangedEvent`（registry 名），见「采纳记录 A.1 / A.2」。
+> 已采纳（局部）。eventId `0x0102` / bitOffset `0`，device 域首个 event；payload `DeviceEnrollmentStateChangedEvent`（registry 名），见「采纳记录 A.1 / A.2」。v0.11：trigger 追加 `device.unenroll`，`reason` 候选值加 `"device_reset"`、`triggerMethod` 候选值加 `"unenroll"`，payload 字段不变。
 
 ### 4.1 `device.enrollmentStateChanged`
 
@@ -652,6 +855,7 @@ error:
 - 纳管成功 / 失败（服务端确认或拒绝）。
 - 解绑（`desiredState: "unmanaged"` 触发 `unenrolling`）。
 - 服务端同步状态（如 code 过期回退、服务端撤销注册）。
+- 设备主动解绑成功（v0.11）：`device.unenroll` 成功应答使设备进入 `unenrolling` 时一次，本地清理完成进入 `unmanaged` 时再一次（见 §3.5.4）。
 
 | 项 | 内容 |
 |---|---|
@@ -666,8 +870,8 @@ error:
 |---|---|---:|---|---|---|
 | `state` | `EnrollmentInfo` | yes | see schema | none | 变化后的纳管状态。 |
 | `previousState` | string | no | state enum value（字符串），非完整对象 | omitted | 变化前状态枚举值。 |
-| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"unknown"` | `"unknown"` | 变化原因。 |
-| `triggerMethod` | string | no | `"setEnrollmentState"`, `"getPairingCode"`, `"server_sync"` | omitted | 触发此状态变化的操作类型。`"setEnrollmentState"` 为显式调用触发；`"server_sync"` 为服务端内部操作触发（如 code 过期导致状态回退、服务端撤销注册等）。`"getPairingCode"` 不直接触发此事件（见 3.1），保留用于 code 过期后状态回退的间接关联场景。`[REVIEW-DRAFT]` |
+| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"device_reset"`, `"unknown"` | `"unknown"` | 变化原因。v0.11 候选值加 `"device_reset"`（恢复出厂设置前解绑，设备主动解绑时取 `device.unenroll` 请求的值，见 §3.5）。 |
+| `triggerMethod` | string | no | `"setEnrollmentState"`, `"unenroll"`, `"getPairingCode"`, `"server_sync"` | omitted | 触发此状态变化的操作类型。`"setEnrollmentState"` 为显式调用触发；`"unenroll"` 为设备主动解绑触发（`device.unenroll` 请求成功，使设备从 `enrolled` 进入 `unenrolling`；v0.11 新增候选值，见 §3.5）；`"server_sync"` 为服务端内部操作触发（如 code 过期导致状态回退、服务端撤销注册等）。`"getPairingCode"` 不直接触发此事件（见 3.1），保留用于 code 过期后状态回退的间接关联场景。`[REVIEW-DRAFT]` |
 | `triggerId` | string | no | RPC request id | omitted | 触发操作的 RPC 请求 `id`。`triggerMethod` 为 `"server_sync"` 时此字段 omitted。`[REVIEW-DRAFT]` |
 
 #### 4.1.2 d block 示例
@@ -733,6 +937,7 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 | `supportedPurposes` | string[] | no | `"initial_enrollment"`, `"re_enrollment"`, `"service_repair"` | 支持的 pairing code purpose 列表。省略表示仅支持 `"initial_enrollment"`。`[REVIEW-DRAFT]` |
 | `maxActivePairingCodes` | uint32 | no | ≥ 1 | 同时有效的 pairing code 最大数量。默认 `1`。`[REVIEW-DRAFT]` |
 | `pairingCodeLength` | uint32 | no | 6-8 | Pairing code 字符长度。默认 `6`。`[REVIEW-DRAFT]` |
+| `supportsLocalUnenroll` | boolean | no | `true` / `false` | 设备支持从本机发起 `device.unenroll`：本机界面、恢复出厂流程直接调用；本地调用方经 `device.setEnrollmentState(desiredState: "unmanaged")` 触发解绑时由设备代为调用（见 §3.3.6）。v0.11 新增，fieldId `0x08`。device 域没有返回这份 capability 的方法，协议上暂无读取途径。 |
 
 ---
 
@@ -745,11 +950,12 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
   GetPairingCodeParams              ← device.getPairingCode
   GetEnrollmentStateParams          ← device.getEnrollmentState
   SetEnrollmentStateParams          ← device.setEnrollmentState
+  UnenrollParams                    ← device.unenroll（v0.11）
 
 响应 Results
   PairingCodeInfo                   ← device.getPairingCode result
   EnrollmentInfo                    ← device.getEnrollmentState result / SetEnrollmentStateResult.state
-  SetEnrollmentStateResult          ← device.setEnrollmentState result
+  SetEnrollmentStateResult          ← device.setEnrollmentState result / device.unenroll result（复用，v0.11）
 
 事件 Payload
   EnrollmentStateChangedEvent       ← device.enrollmentStateChanged
@@ -827,7 +1033,7 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 | 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
 | `desiredState` | string | yes | `"enrolled"`, `"unmanaged"`, `"failed"`, `"pending"` | none | 目标状态。 |
-| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"unknown"` | `"unknown"` | 状态变化原因。 |
+| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"device_reset"`, `"unknown"` | `"unknown"` | 状态变化原因。v0.11 候选值加 `"device_reset"`（恢复出厂设置前解绑；本地调用方触发解绑时原样带入 `device.unenroll`，见 §3.3.6）。 |
 | `endpoint` | `EnrollmentEndpointSummary` | no | see schema | omitted | enrollment 成功后关联的 endpoint 摘要。 |
 | `message` | string | no | human-readable | omitted | 失败、解绑或修复说明。 |
 
@@ -844,8 +1050,8 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 
 | 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
-| `state` | `EnrollmentInfo` | yes | see schema | none | 操作后的纳管状态。 |
-| `disconnectExpected` | boolean | no | `true` / `false` | `false` | 解绑或重置是否预期导致连接变化。`true` 仅在 `desiredState = "unmanaged"` 且设备需要关闭管理 session 时。其余转换均为 `false`。 |
+| `state` | `EnrollmentInfo` | yes | see schema | none | 操作后的纳管状态。v0.11 起本 schema 同时是 `device.unenroll` 的应答：该方法的应答中 `state.state` 恒为 `unmanaged`，表示云端侧记录已释放，设备仍要完成本地 `unenrolling` 清理。 |
+| `disconnectExpected` | boolean | no | `true` / `false` | `false` | 解绑或重置是否预期导致连接变化。`true` 仅在 `desiredState = "unmanaged"` 且设备需要关闭管理 session 时。其余转换均为 `false`。在 `device.unenroll` 的应答中表示释放后管理会话预期关闭。 |
 
 ### 6.8 `EnrollmentStateChangedEvent`
 
@@ -853,9 +1059,25 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 |---|---|---:|---|---|---|
 | `state` | `EnrollmentInfo` | yes | see schema | none | 变化后的纳管状态。 |
 | `previousState` | string | no | state enum value（字符串），非完整对象 | omitted | 变化前状态枚举值。 |
-| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"unknown"` | `"unknown"` | 变化原因。 |
-| `triggerMethod` | string | no | `"setEnrollmentState"`, `"getPairingCode"`, `"server_sync"` | omitted | 触发此状态变化的操作类型。`"setEnrollmentState"` 为显式调用触发；`"server_sync"` 为服务端内部操作触发（如 code 过期导致状态回退、服务端撤销注册等）。`"getPairingCode"` 不直接触发此事件（见 3.1），保留用于 code 过期后状态回退的间接关联场景。`[REVIEW-DRAFT]` |
+| `reason` | string | no | `"pairing_code_used"`, `"server_claimed"`, `"user_unenrolled"`, `"admin_reset"`, `"device_reset"`, `"unknown"` | `"unknown"` | 变化原因。v0.11 候选值加 `"device_reset"`（恢复出厂设置前解绑，设备主动解绑时取 `device.unenroll` 请求的值，见 §3.5）。 |
+| `triggerMethod` | string | no | `"setEnrollmentState"`, `"unenroll"`, `"getPairingCode"`, `"server_sync"` | omitted | 触发此状态变化的操作类型。`"setEnrollmentState"` 为显式调用触发；`"unenroll"` 为设备主动解绑触发（`device.unenroll` 请求成功，使设备从 `enrolled` 进入 `unenrolling`；v0.11 新增候选值，见 §3.5）；`"server_sync"` 为服务端内部操作触发（如 code 过期导致状态回退、服务端撤销注册等）。`"getPairingCode"` 不直接触发此事件（见 3.1），保留用于 code 过期后状态回退的间接关联场景。`[REVIEW-DRAFT]` |
 | `triggerId` | string | no | RPC request id | omitted | 触发操作的 RPC 请求 `id`。`triggerMethod` 为 `"server_sync"` 时此字段 omitted。`[REVIEW-DRAFT]` |
+
+### 6.9 `UnenrollParams`
+
+`device.unenroll` 的请求 schema（v0.11 新增，registry 名 `DeviceUnenrollParams`，见「采纳记录 A.2」）。字段表与校验规则同 §3.5.1。
+
+| 字段 | 类型 | 必填 | 范围 / 枚举 | 默认值 | 说明 |
+|---|---|---:|---|---|---|
+| `reason` | string | no | `"user_unenrolled"`, `"device_reset"`, `"unknown"` | `"user_unenrolled"` | 设备侧解绑原因。`"user_unenrolled"`：用户在本机操作；`"device_reset"`：恢复出厂设置前解绑。未识别值按 `"unknown"`。 |
+| `message` | string | no | max_length 512 | 省略 | 人类可读说明，供审计。 |
+
+> **校验规则**：
+>
+> - `reason` 可省略，缺省为 `"user_unenrolled"`；候选值 `"user_unenrolled"`、`"device_reset"`、`"unknown"`。云端遇到未识别的值按 `"unknown"` 处理，不因此拒绝。
+> - `message` 可省略；最长 512 字符，超长或类型不符回 `INVALID_ARGUMENT`。
+> - 请求不带目标参数，解绑对象恒为当前会话可信绑定的设备。本方法不声明封闭空参数，未知可选字段按通用 unknown-field policy 跳过。
+> - 本地调用方路径（§3.3.6）由设备把 `device.setEnrollmentState` 请求里的 `reason`、`message` 原样带入。
 
 ---
 
@@ -1047,6 +1269,146 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 
 读法：客户端重连或 `device.enrollmentStateChanged` 事件丢失时，主动调用 `device.getEnrollmentState` 以 `state` 为权威校准本地缓存与 UI。轻量轮询可设 `includeEndpoint: false` 省略 endpoint（见 §3.2.3 读法）。
 
+### 7.4 场景：设备主动解绑（enrolled → unmanaged）
+
+设备在现场拆机、更换工作空间或恢复出厂前，从本机发起解绑（v0.11）。与 §7.2 的方向相反：本场景由设备发起、云端处理，云端先释放纳管，设备收到成功应答后才本地清理；两条路径收敛到同一段 `unenrolling → unmanaged`。方法定义见 §3.5。
+
+#### Step 1. device.unenroll：请求 (op=7)
+
+设备在 `enrolled` 下向云端请求释放自己的纳管（Device → Cloud）。设备先记下「解绑未确认」标记再发请求，断线后靠它在下次会话重发（见分支 4）：
+
+```json
+{
+  "id": 6,
+  "method": "device.unenroll",
+  "params": {
+    "reason": "user_unenrolled",
+    "message": "User removed the device from this workspace on the device."
+  }
+}
+```
+
+读法：示例只展示 RPC `d` block；envelope 的 `m.dst` MUST 显式设为云服务 Endpoint ID（缺省目标是设备自己），见 §3.5.3 读法。
+
+#### Step 2. 成功响应 (op=8)
+
+云端按 §3.5.6 的校验顺序处理并通过后释放纳管，应答：
+
+```json
+{
+  "id": 6,
+  "status": {
+    "ok": true,
+    "code": 0
+  },
+  "result": {
+    "state": {
+      "state": "unmanaged",
+      "deviceId": "device-7f3a2e1b"
+    },
+    "disconnectExpected": true
+  }
+}
+```
+
+读法：此时云端侧记录已释放，设备本地仍是 `enrolled`。工作空间策略禁止设备自行解绑时得到的是 `PERMISSION_DENIED`，见分支 1。
+
+#### Step 3. device.enrollmentStateChanged：事件 (op=6)
+
+设备收到成功应答后进入 `enrolled → unenrolling`，清除「解绑未确认」标记，触发 `device.enrollmentStateChanged`（`previousState: "enrolled"`、`reason: "user_unenrolled"`、`triggerMethod: "unenroll"`、`triggerId` 取 Step 1 请求的 `id`，事件示例见 §3.5.4）。
+
+读法：成功应答是这次转换的触发条件，次序是"云端先释放、设备后清理"；应答晚到（设备已不在 `enrolled`）时不转换、不发事件。
+
+#### Step 4. device.enrollmentStateChanged：事件 (op=6)
+
+设备清理本地纳管数据，状态由 `unenrolling` → `unmanaged`，再触发一次 `device.enrollmentStateChanged`（`previousState: "unenrolling"`、`state.state: "unmanaged"`，`triggerId` 与第一次相同）。
+
+读法：解绑不隐式清除播放列表 / 网络配置 / 软件配置（跨域副作用同 §7.2）。云端不以事件本身作为释放依据，收到事件后调用 `device.getEnrollmentState` 校准；校准只更新云端记录的设备状态，释放依据见 §3.5.6。
+
+#### Step 5. 管理连接关闭
+
+清理完成后按 `disconnectExpected: true`，设备或云端关闭管理连接。
+
+读法：设备不把这次断连当故障，不以已纳管身份自动重连；云端释放后不阻止设备以设备身份重建 cloud-reverse 会话（见 §3.5.6）。
+
+#### 分支 1. 工作空间策略禁止
+
+Step 2 换成错误应答，设备保持 `enrolled`：
+
+```json
+{
+  "id": 6,
+  "status": {
+    "ok": false,
+    "code": 9
+  }
+}
+```
+
+读法：`PERMISSION_DENIED`（0x0009）表示工作空间禁止设备自行解绑，云端不释放；设备清除标记、不自动重发，提示"工作空间禁止设备自行解绑，请联系管理员"，改由管理员在云端解绑（§7.2）。
+
+#### 分支 2. 应答丢失后同会话重试
+
+Step 2 的成功应答在途中丢失，设备超时后用新的请求 `id` 重发：
+
+```json
+{
+  "id": 7,
+  "method": "device.unenroll",
+  "params": {
+    "reason": "user_unenrolled",
+    "message": "User removed the device from this workspace on the device."
+  }
+}
+```
+
+读法：云端已释放，按幂等回成功应答（同 Step 2），设备只做一次 `enrolled → unenrolling`、不重复发事件。重试前会话断开时转分支 4。
+
+#### 分支 3. 本地调用方触发
+
+本地客户端在非 cloud-reverse 会话上调用 `device.setEnrollmentState(desiredState: "unmanaged")`；设备声明了 `supportsLocalUnenroll` 且本地是 `enrolled` 时，先做参数、权限、状态机校验，通过后代为调用 `device.unenroll`（同 Step 1，`reason`、`message` 原样带入），只向云端尝试一次：
+
+```json
+{
+  "id": 9,
+  "method": "device.setEnrollmentState",
+  "params": {
+    "desiredState": "unmanaged",
+    "reason": "user_unenrolled",
+    "message": "User removed the device from this workspace."
+  }
+}
+```
+
+云端成功后设备进入 `unenrolling`，再应答本地调用方：
+
+```json
+{
+  "id": 9,
+  "status": {
+    "ok": true,
+    "code": 0
+  },
+  "result": {
+    "state": {
+      "state": "unenrolling",
+      "deviceId": "device-7f3a2e1b",
+      "message": "User removed the device from this workspace.",
+      "updatedAt": "2026-06-11T12:00:00Z"
+    },
+    "disconnectExpected": true
+  }
+}
+```
+
+读法：这条路径事件的 `triggerMethod: "setEnrollmentState"`、`triggerId` 是本地请求的 `id`（本例 `9`）。云端明确拒绝（策略禁止、`pending`、参数非法、无可信绑定）时设备原码或近似码应答并清除标记；这次没能向云端确认（没有 cloud-reverse 会话，或不可达、超时、`BUSY`）时本地调用方立刻收到 `UNAVAILABLE`（code 15），设备保持 `enrolled`、标记保留，联网后自动继续；之后的成功经事件可知，被拒绝或到重试上限时没有事件，调用方重发同样的请求取同步结果。完整规则见 §3.3.6。本地不是 `enrolled`（从 `failed`、`pairing_available` 放弃注册）或设备没有声明 `supportsLocalUnenroll` 时，按既有行为本地处理，不进入这条线。
+
+#### 分支 4. 断线后重连重发
+
+设备发出 Step 1 后没收到应答就会话断开。设备重连并进入 `APP_READY` 时，「解绑未确认」标记仍在、本地仍是 `enrolled`、仍是同一次纳管，就先换新的请求 `id` 重发（请求同分支 2），再处理其他业务。
+
+读法：云端已释放时重发得到幂等成功，云端没收到时重发就是首次释放，两种情况设备都只转换一次。标记存在期间设备经其他路径离开了 `enrolled`（如云端先下发解绑、服务端撤销），标记已清除，重连后不重发，之后重新纳管也不会自动解绑。
+
 ---
 
 ## 8. 候选 Errors
@@ -1060,8 +1422,13 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 | `INTERNAL_ERROR` | common (0x000E) | 服务端内部错误（如无法生成 pairing code）。 | adopted |
 | `ENROLLMENT_CODE_EXPIRED` | device (0x010A) | pairing code 已过期。 | adopted |
 | `ENROLLMENT_CODE_ALREADY_USED` | device (0x010B) | pairing code 已使用。 | adopted |
+| `BUSY` | common (0x0005) | v0.11：`device.unenroll` 的设备上行超过部署设定的频次。 | adopted |
+| `UNAVAILABLE` | common (0x000F) | v0.11：`device.unenroll` 云端暂不可用；`device.setEnrollmentState` 在本地调用方触发解绑、这次没能向云端确认时回给调用方（见 §3.3.5）。 | adopted |
+| `SEC_AUTH_REQUIRED` | auth (0x1401) | v0.11：`device.unenroll` 的会话没有可信设备绑定；`device.setEnrollmentState` 在本地调用方触发解绑时把云端的拒绝原码回给调用方（见 §3.3.5）。 | adopted |
 
 > 通用错误码数值取自 `registry/error/error_code.yaml`。业务域错误 `ENROLLMENT_CODE_EXPIRED` (`0x010A`) / `ENROLLMENT_CODE_ALREADY_USED` (`0x010B`) 已新增写入设备域区段 `0x0100–0x01FF`，连号追加在已占用区末尾 `0x0109` 之后（见「采纳记录 A.3」）。
+>
+> v0.11（Stage 40 修订）：`BUSY`（common `0x0005`）、`UNAVAILABLE`（common `0x000F`）、`SEC_AUTH_REQUIRED`（auth `0x1401`）均已在 registry 登记，本次不新增码；`device.unenroll` 的错误码全部复用既有码（见「采纳记录 A.3」）。
 
 ---
 
@@ -1075,6 +1442,7 @@ Capability name: `device.enrollment`（capability `0x0102`，schema `DeviceEnrol
 | `GetBindConfig` | 通用管理命令 · 已研发 | Server <-> Device | `device.getEnrollmentState` | 逐字段映射见 9.2。 |
 | `SetBindConfig` | 通用管理命令 · 已研发 | Server -> Device | `device.setEnrollmentState` | 逐字段映射见 9.3。 |
 | `OnBindState` | 通用管理命令 · 未研发 | Device -> Server | `device.enrollmentStateChanged` | 逐字段映射见 9.4。 |
+| *(none)* | 无 legacy 对应命令 | Device -> Cloud | `device.unenroll` | 设备主动解绑为 AXTP 新增（v0.11）：legacy 没有设备主动解绑命令；`OnBindState` 未研发且两份证据方向相反，不映射到 `device.unenroll`，仍只对应 `device.enrollmentStateChanged`（见 9.4）。 |
 
 > **证据源文件**：`workspace/legacy-migration/evidence/NearHub-Launcher数字标牌设备管理通用管理命令.md`（主要）和 `workspace/legacy-migration/evidence/NearHub-Launcher设备管理命令.md`（TypeScript 类型定义）。
 
@@ -1245,11 +1613,11 @@ Legacy Device → Server（**未研发**），事件 data `{ status, code, messa
 | 项 | 状态 |
 |---|---|
 | Registry YAML | written（局部采纳 / scoped，见「采纳记录」） |
-| Generated docs | not generated（待 Stage 50 `generate-axtp-protocol` 重生成） |
-| Method / event IDs | 已分配：method `0x0102`/`0x0103`/`0x0104`、event `0x0102`、capability `0x0102` |
+| Generated docs | generated（v0.10 采纳后生成；v0.11 修订后已随 Generator 重生成，含 `device.unenroll`） |
+| Method / event IDs | 已分配：method `0x0102`/`0x0103`/`0x0104`、event `0x0102`、capability `0x0102`；v0.11 追加 method `0x0105`（`device.unenroll`，bitOffset 4）。 |
 | Conformance | 需覆盖 pairing code TTL、状态查询、状态变更事件、解绑权限、legacy `expiresInSeconds`（待 generated 后补 conformance cases）。 |
 
-> 完整采纳检查清单（12 项，含 `getPairingCode` 命名偏好、`state` 枚举 P0 范围、`workspaceId` / `endpointId` 隐私策略、`binding` → `device.enrollment` generated 文件更新方案等）见 **附录 D**，本文以附录 D 为唯一权威源。
+> 完整采纳检查清单（13 项，含 `getPairingCode` 命名偏好、`state` 枚举 P0 范围、`workspaceId` / `endpointId` 隐私策略、`binding` → `device.enrollment` generated 文件更新方案等）见 **附录 D**，本文以附录 D 为唯一权威源。
 
 ---
 
@@ -1265,7 +1633,24 @@ Legacy Device → Server（**未研发**），事件 data `{ status, code, messa
 - **`enrolledAt` 存在条件**：仅在 `state` 为 `enrolled` 或 `unenrolling` 时返回；其他状态不包含此字段。
 - **`refresh=true` 使旧 code 失效**：连续两次 `getPairingCode(refresh: true)` 应返回不同 code，第一次的 code 不再可用。
 - **`triggerId` 关联**：事件 `triggerId` 应匹配触发操作的 RPC 请求 `id`。
-- **`disconnectExpected` 条件**：仅 `desiredState: "unmanaged"` 时可能为 `true`；其他转换均为 `false`。
+- **`disconnectExpected` 条件**：仅 `desiredState: "unmanaged"` 或 `device.unenroll` 成功时可能为 `true`；其他转换均为 `false`。
+- **设备主动解绑 S1 已纳管设备本机解绑**：策略允许，设备发 `device.unenroll`；云端释放并应答 `state.state = unmanaged`；设备经 `unenrolling` 到 `unmanaged`，发两条事件（`triggerMethod: "unenroll"`，两条 `triggerId` 相同）。
+- **设备主动解绑 S2 策略锁定**：同 S1 但工作空间策略禁止设备自行解绑；云端回 `PERMISSION_DENIED`、不释放，设备清除标记，仍 `enrolled`。
+- **设备主动解绑 S3 注册进行中调用**：云端侧该设备为 `pending` 时调用；回 `INVALID_STATE`，设备清除标记，不自动重试。
+- **设备主动解绑 S4 无可信绑定**：会话没有可信设备绑定时调用；回 `SEC_AUTH_REQUIRED`，设备清除标记，不重试。
+- **设备主动解绑 S5 应答丢失重试**：首次成功应答丢失后设备换新的请求 `id` 重发；云端回幂等成功，设备只做一次状态转换。
+- **设备主动解绑 S6 限频**：该设备上行超过限频；回 `BUSY`，状态不变、标记保留，退避后成功。
+- **设备主动解绑 S7 旧云端或未启用**：旧云端对未登记的 method 回 `RPC_METHOD_NOT_FOUND`，部署未启用回 `NOT_SUPPORTED`；会话保持，设备清除标记，仍 `enrolled`。
+- **设备主动解绑 S8 message 超长**：`message` 为 513 字符；回 `INVALID_ARGUMENT`，会话保持，设备清除标记。
+- **设备主动解绑 S9 双向并发**：云端下发 `setEnrollmentState(desiredState: "unmanaged")` 与设备请求同时发生；两路都收敛到 `unmanaged`，后到的一方不改变状态、不重复事件。
+- **设备主动解绑 S11 本地客户端解绑成功**：设备 `enrolled`，本地客户端调用 `setEnrollmentState(desiredState: "unmanaged")`，云端可用；设备先调 `device.unenroll`，成功后应答 `state.state = unenrolling`；事件的 `triggerMethod: "setEnrollmentState"`、`triggerId` 是本地请求的 `id`。
+- **设备主动解绑 S12 本地客户端解绑、这次没能确认**：同 S11 但设备离线（没有 cloud-reverse 会话）；本地调用方收 `UNAVAILABLE`，设备仍 `enrolled`，标记保留，联网后自动继续。
+- **设备主动解绑 S13 断线后重连重发**：发出请求后未收到应答就断线；重连进入 `APP_READY` 后换新的请求 `id` 重发，云端回幂等成功，设备只做一次状态转换。
+- **设备主动解绑 S14 本地客户端解绑、云端明确拒绝**：同 S11 但策略禁止；本地调用方收 `PERMISSION_DENIED`，设备清除标记，仍 `enrolled`。
+- **设备主动解绑 S15 重试到上限**：持续不可达直到重试上限；设备停止自动重试并提示"解绑未完成，请检查网络后重试"，标记保留，下次会话进入 `APP_READY` 仍重发。
+- **设备主动解绑 S16 标记残留时不误解绑**：发出请求未得到应答，随后云端下发解绑（或服务端撤销），设备重新纳管；云端下发时标记清除，重新纳管后进入 `APP_READY` 不重发。
+- **设备主动解绑 S17 放弃注册不需要云端**：设备处于 `failed` 或 `pairing_available`，本地客户端调用 `setEnrollmentState(desiredState: "unmanaged")`；按既有行为本地处理，不调用 `device.unenroll`。
+- **设备主动解绑 S18 未确认期间再次调用**：标记存在期间本地调用方再次调用 `setEnrollmentState(desiredState: "unmanaged")`；设备再发一次 `device.unenroll`，应答规则同 S11–S14，状态只转换一次。
 - **Conformance case**：采纳后应为每个 method 和 state transition 创建至少一个 conformance case。
 
 ---
@@ -1278,11 +1663,20 @@ Legacy Device → Server（**未研发**），事件 data `{ status, code, messa
 | `workspaceId` / `endpointId` 是否都能暴露给设备？ | schema / privacy | 先作为 optional 摘要字段，采纳前与产品和安全确认。 | `[REVIEW-ASK]` |
 | 解绑是否清除本地播放列表、网络配置或软件配置？ | 跨域副作用 | 不在 `device.enrollment` 内隐式清除；需要显式调用对应域。 | `[REVIEW-DRAFT]` |
 | 状态枚举首批值 | schema / conformance | v0.2 已包含全部 6 个枚举值和状态机转换规则；是否全部纳入 P0 仍需产品和架构确认。 | `[REVIEW-DRAFT]` |
-| `device.enrollment` 是否需要 `device.revokeEnrollment` 方法？ | method 完整性 | 当前用 `setEnrollmentState(desiredState: "unmanaged")` 替代；如果需要独立权限或流程则另建方法。 | `[REVIEW-ASK]` |
+| `device.enrollment` 是否需要 `device.revokeEnrollment` 方法？ | method 完整性 | **已裁决（2026-12-16）**：设备主动解绑用新增方法 `device.unenroll`（v0.11，Device → Cloud，见 §3.5），不另建 `device.revokeEnrollment`；云端发起的解绑仍用 `setEnrollmentState(desiredState: "unmanaged")`。 | `[REVIEW-RESOLVED]` |
 | `desiredState: "pending"` 方向确认 | 方法方向 | 当前设计为 Server → Device（服务端通知设备 code 已提交）；设备是否可自行转入 pending？ | `[REVIEW-ASK]` |
 | `EnrollmentEndpointSummary.displayName` 最大长度 | schema | 6.2 校验规则标注 `max length TBD`；影响客户端 UI 布局和设备存储。采纳前需产品确认。 | `[REVIEW-ASK]` |
+| 设备离线、拿不到 `device.unenroll` 成功应答时，是否允许在本地强制解绑？（v0.11） | 状态一致性 / 产品方案 | v0.11 不做离线强制解绑：设备收到云端成功应答才进入 `unenrolling`，离线时保持 `enrolled`、「解绑未确认」标记保留，联网后自动继续。本地先解绑会在云端留下已纳管记录，工作空间策略也无法强制；离线方案留给产品层另行设计。 | `[REVIEW-ASK]` |
+| 工作空间"是否允许设备自行解绑"的策略是否要下发到设备？（v0.11） | capability / schema / 云端管理面 | v0.11 不下发：策略是云端的管理面配置，只在云端强制（禁止时回 `PERMISSION_DENIED`），设备调用 `device.unenroll` 被拒后才得知。 | `[REVIEW-ASK]` |
+| 设备主动解绑是否需要管理员下发的解绑验证码，防设备被盗后从本机解绑？（v0.11） | `UnenrollParams` schema / 云端签发流程 / 安全 | v0.11 不做：请求不带验证码字段，靠工作空间策略禁止和本机操作保护（本机密码、二次确认不属于协议）。需要时要新增请求字段和云端签发流程。 | `[REVIEW-ASK]` |
 
 ---
+
+## 修订记录
+
+| 日期 | 变更 | 理由 / 来源 | 兼容性决策 |
+|---|---|---|---|
+| 2026-12-16 | v0.11 设备主动解绑（Stage 40 修订）：新增 Device → Cloud 的 request/response 方法 `device.unenroll`（method `0x0105`、bitOffset `4`，`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON）与请求 schema `DeviceUnenrollParams`（草案名 `UnenrollParams`，fieldId `0x01`–`0x02`）；应答复用 `DeviceSetEnrollmentStateResult`（`state.state` 在本方法应答中恒为 `unmanaged`）；capability `DeviceEnrollmentCapability` 新增 `0x08 supportsLocalUnenroll`；`device.enrollmentStateChanged` 的 `reason` 候选值加 `device_reset`、`triggerMethod` 候选值加 `unenroll`、trigger 加 `device.unenroll`；`device.setEnrollmentState` 的 errors 追加 `UNAVAILABLE`（`0x000F`）、`SEC_AUTH_REQUIRED`（`0x1401`），并新增本地调用方触发解绑时先经 `device.unenroll` 取得云端结果的规则（§3.3.6）；错误码全部复用，不新增。 | legacy 和 AXTP 都没有设备主动解绑的命令，现场拆机、更换工作空间、恢复出厂前解绑只能找管理员在云端操作；legacy `OnBindState` 未研发且两份证据方向相反。依据 2026-12-16 用户确认的设计（D1–D9：新增独立方法、先云端确认再本地清理、`reason` 加 `device_reset`、capability 加 `supportsLocalUnenroll`、策略拒绝复用 `PERMISSION_DENIED`、不同步流程文档、本地调用方也先经云端确认）。 | 纯新增、向后兼容：既有 id、bitOffset、fieldId、名称和 status 不变，`device.setEnrollmentState` 线格式与 schema 不变，只追加两个已声明的错误和一段规则；旧设备不实现本方法、不声明 `supportsLocalUnenroll`，行为不变；旧云端对未登记 method 回 `RPC_METHOD_NOT_FOUND`，会话保持。YAML 目标：`registry/domains/device/domain.yaml` 新增 1 个 method、1 个 type、1 个 capability 字段，追加 `device.setEnrollmentState` 的 2 个 errors 并按 v0.11 扩写相关 description；generated 产物由 Stage 50 重生成。离线强制解绑、工作空间策略下发到设备、解绑验证码三项列为待确认问题（§12），不写入 YAML。 |
 
 ## 附录 A. 协议审核标记
 
@@ -1296,7 +1690,11 @@ Legacy Device → Server（**未研发**），事件 data `{ status, code, messa
 | `[REVIEW-ASK]` | `workspaceId` / `endpointId` 隐私 | 这两个 ID 是否都能暴露给设备尚未确认，当前作为 optional 摘要字段。 | scoped 采纳（`required: false` 写入），确认后走 amend，见「采纳记录 A.4」。 |
 | `[REVIEW-ASK]` | `EnrollmentEndpointSummary.displayName` 最大长度 | 6.2 校验规则标注 `max length TBD`；影响客户端 UI 布局和设备存储。 | scoped 采纳（`max_length: 128`，对齐 `device.info` `product.displayName`），见「采纳记录 A.4」。 |
 | `[REVIEW-ASK]` | `desiredState: "pending"` 方向 | 当前设计为 Server → Device（服务端通知设备 code 已提交）。设备是否可自行转入 pending 尚未确认。 | scoped 采纳（维持 Server → Device），确认后走 amend，见「采纳记录 A.4」。 |
-| `[REVIEW-ASK]` | 是否需要独立 `device.revokeEnrollment` 方法 | 当前用 `setEnrollmentState(desiredState: "unmanaged")` 替代解绑。 | scoped 采纳（暂不另建方法），见「采纳记录 A.4」。 |
+| `[REVIEW-RESOLVED]` | 是否需要独立 `device.revokeEnrollment` 方法 | 已裁决（2026-12-16）：设备主动解绑用 `device.unenroll`（v0.11，Device → Cloud，见 §3.5），不另建 `device.revokeEnrollment`；云端发起的解绑仍用 `setEnrollmentState(desiredState: "unmanaged")`。 | 已写入 v0.11 修订（见「修订记录」）；registry 与 generated 产物随 Stage 40 / Stage 50 落地。 |
+| `[REVIEW-ADOPTED]` | 方法 `device.unenroll`（设备主动解绑） | v0.11（2026-12-16）按用户确认的设计经 Stage 40 修订采纳：method `0x0105`、bitOffset `4`，request `DeviceUnenrollParams` / response `DeviceSetEnrollmentStateResult`（复用），`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON；错误码全部复用 registry 既有码，不新增。 | registry YAML 与 generated 产物随 Stage 40 的 YAML 修订和 Stage 50 生成落地，见「采纳记录 A.1 / A.2 / A.3」。 |
+| `[REVIEW-ASK]` | 离线强制解绑 | 设备离线、拿不到 `device.unenroll` 成功应答时是否允许在本地强制解绑，尚未确认；v0.11 不做，设备保持 `enrolled`、标记保留，联网后自动继续。 | 产品层方案确认后走 `amend-adopted-protocol`（Stage 40），见 §12。 |
+| `[REVIEW-ASK]` | 工作空间策略下发到设备 | "是否允许设备自行解绑"的策略当前只在云端强制，不下发到设备；是否需要下发尚未确认。 | 同上，见 §12。 |
+| `[REVIEW-ASK]` | 解绑验证码 | 设备主动解绑是否需要管理员下发的验证码（防设备被盗后从本机解绑），尚未确认；v0.11 请求不带验证码字段。 | 同上，见 §12。 |
 
 ## 附录 B. 协议决策
 
@@ -1316,10 +1714,17 @@ Legacy Device → Server（**未研发**），事件 data `{ status, code, messa
 | `expiresAt` 与 `expiresInSeconds` 优先级 | 同时存在时 `expiresAt` 为权威 | `expiresInSeconds` 保留用于 legacy device-sdk 兼容。 |
 | endpoint 校验 | `type = "room"` 时 `endpoint.profileId` 必填 | `room.setName` 等操作要求 room profile；`room.setName` 只允许 `type=room`。 |
 | 文档结构 | v0.6 补附录 A–D | 对齐 20-draft-business-protocol skill 规范与 `signage.playlist` / `device.info` 等成熟草案结构。 |
+| 设备主动解绑的方法形态（v0.11） | 新增 Device → Cloud 的 `device.unenroll`，不让 `device.setEnrollmentState` 双向 | 双向要用同一个方法承载两种处理方（设备应用状态机、云端释放绑定），而 registry 没有方向字段，只能靠散文区分；`desiredState` 的另外三个值（`enrolled`、`failed`、`pending`）对云端没有意义，等于给设备开了"把自己设成已纳管"的口子；A.4 预留了"需要独立权限或流程则另建方法"。 |
+| 设备主动解绑的时序（v0.11） | 先取得云端成功应答，设备再进入 `unenrolling` 并本地清理到 `unmanaged`；离线时不自行解绑 | 本地先解绑、事后通知会在云端留下已纳管记录，工作空间策略也无法强制。离线强制解绑留给产品层（见 §12）。 |
+| `device.unenroll` 的幂等与重发（v0.11） | 按设备幂等：云端已无该设备的纳管记录时再次调用回幂等成功，不重复记审计；设备重发换新的请求 `id`；云端释放后不阻止设备以设备身份重建 cloud-reverse 会话 | 应答丢失或会话中断后的重发只会重复"确保已释放"，不能解绑别的设备；设备只转换一次、不重复发事件。 |
+| `device.unenroll` 的错误码（v0.11） | 复用 common 码（加 `BUSY` `0x0005`、`UNAVAILABLE` `0x000F`）和 auth 域 `SEC_AUTH_REQUIRED`（`0x1401`），不新增 device 域错误码 | 本方法上 `PERMISSION_DENIED` 只有一种成因（工作空间策略禁止；身份问题走 `SEC_AUTH_REQUIRED`），设备能准确区分；少一个码要维护。 |
+| 本地调用方触发解绑（v0.11） | 设备处于 `enrolled` 且调用来自非 cloud-reverse 会话时，声明了 `supportsLocalUnenroll` 的设备代为调用 `device.unenroll`，只向云端尝试一次即应答；`device.setEnrollmentState` 追加已声明的错误 `UNAVAILABLE`、`SEC_AUTH_REQUIRED` | 只约束本机界面路径的话，本地客户端仍能绕过云端解绑、留下已纳管记录；只尝试一次让本地调用方的应答时间有界（不超过 `device.unenroll` 的建议超时）。用户 2026-12-16 已确认。 |
+| 「解绑未确认」标记的存储与落盘次序（v0.11） | 标记在发出 `device.unenroll` 之前落盘，内容是 `reason`、`message` 和当时的纳管标识（`enrolledAt`、`workspaceId`、`endpoint.endpointId`，取不到就留空）；标记已在时再发请求，`reason`、`message` 以最新一次为准。收到成功应答时和 `enrolled → unenrolling` 的状态转换一起落盘，先写状态、再清标记。断电恢复：状态不是 `enrolled` 而标记还在，丢弃；状态还是 `enrolled`、标记还在且纳管标识一致，重发。 | 断电后靠标记在下次会话重发；先写状态再清标记，不会留下"云端已释放、设备仍 `enrolled` 且无标记"的状态。属于设备实现细节，不进线合同。 |
+| 「解绑未确认」标记的清除规则（v0.11） | 四种情况清除：收到成功应答；本地状态因任何其他原因离开 `enrolled`（云端下发解绑、服务端撤销、本地清理完成）；云端终态拒绝；重发前发现标记里的纳管标识和当前不一致（丢弃标记、不重发，提示用户重新发起）。一致的判定：`enrolledAt` 两边都存在且相同，`workspaceId`、`endpoint.endpointId` 两边都空或都相同；`enrolledAt` 任一边取不到时不自动重发。 | 设备经别的路径离开 `enrolled` 后标记残留，重新纳管后的第一次 `APP_READY` 会自动解绑新的工作空间；终态拒绝后仍保留标记，会与"不自动重发"的处置矛盾；纳管标识比对是第二道保护；`enrolledAt` 让标识对每次纳管唯一，绑回同一个 endpoint 也不会被判成同一次纳管。 |
 
 ## 附录 C. Registry 草案输入
 
-采纳本文后，`registry/domains/device/domain.yaml` 至少应包含（所有 numeric ID 为 `TBD after adoption`，不在此分配）：
+下面第一段是 v0.10 采纳前的候选片段，保留作历史记录（当时 numeric ID 为 `TBD after adoption`，不在本文分配）；实际分配值以「采纳记录 A.1」和下方的 v0.11 片段为准：
 
 ```yaml
 capabilities:
@@ -1364,6 +1769,30 @@ methods:
       - INVALID_ARGUMENT
       - INVALID_STATE
       - PERMISSION_DENIED
+  # v0.11（Stage 40 修订）新增，numeric ID 为实际分配值；键名沿用本片段的候选写法，实际键名与定稿文本以 registry YAML 为准
+  - name: device.unenroll
+    id: 0x0105
+    bitOffset: 4
+    status: draft
+    since: 1.0.0
+    rpc_op: request_response
+    requestSchema: UnenrollParams   # registry 名 DeviceUnenrollParams，见「采纳记录 A.2」
+    responseSchema: SetEnrollmentStateResult
+    recommendedEncoding:
+      - json
+    capabilities:
+      - device.enrollment
+    events:
+      - device.enrollmentStateChanged
+    errors:
+      - NOT_SUPPORTED
+      - INVALID_ARGUMENT
+      - INVALID_STATE
+      - PERMISSION_DENIED
+      - BUSY
+      - SEC_AUTH_REQUIRED
+      - INTERNAL_ERROR
+      - UNAVAILABLE
 
 events:
   - name: device.enrollmentStateChanged
@@ -1371,6 +1800,24 @@ events:
     schema: EnrollmentStateChangedEvent
     capabilities:
       - device.enrollment
+
+  # v0.11（Stage 40 修订）新增，numeric ID 为实际分配值
+types:
+  UnenrollParams:   # registry 名 DeviceUnenrollParams，见「采纳记录 A.2」
+    kind: object
+    description: Request for device.unenroll. The target device is always the device bound to the session; the request carries no target parameter.
+    fields:
+      - id: 0x01
+        name: reason
+        type: enum
+        required: false
+        description: Unenroll reason reported by the device; candidate values include user_unenrolled (default), device_reset, and unknown. An unrecognized value is treated as unknown.
+      - id: 0x02
+        name: message
+        type: string
+        required: false
+        max_length: 512
+        description: Human-readable unenroll detail for audit, such as the on-device operation that triggered it.
 ```
 
 候选 device 域 errors（落点 `0x0100–0x01FF`，本次已连号分配 `0x010A` / `0x010B`）：
@@ -1387,7 +1834,7 @@ events:
 - [~] 01 已确认 domain.feature 粒度和 method/event 命名（`getPairingCode` 命名偏好 scoped，见 A.4）。
 - [~] 02 `EnrollmentInfo` schema 与 `state` 枚举 6 值已采纳；P0 范围 scoped，见 A.4。
 - [x] 03 Section 3.4 状态机转换表覆盖所有已知 legacy 场景。
-- [x] 04 methodId（`0x0102`/`0x0103`/`0x0104`）、bitOffset（1/2/3）、request/response schema 已分配（A.1）。
+- [x] 04 methodId（`0x0102`/`0x0103`/`0x0104`，v0.11 追加 `0x0105`）、bitOffset（1/2/3/4）、request/response schema 已分配（A.1）。
 - [x] 05 eventId（`0x0102`）、bitOffset（0）、`DeviceEnrollmentStateChangedEvent` schema 已分配（A.1）。
 - [x] 06 errorCode 已分配：common 码复用 + `ENROLLMENT_CODE_EXPIRED`(`0x010A`) / `ENROLLMENT_CODE_ALREADY_USED`(`0x010B`)（A.3）。
 - [~] 07 capability 字段以开放措辞写入；枚举值/默认值 scoped，见 A.4。
@@ -1395,6 +1842,7 @@ events:
 - [~] 09 `displayName` `max_length: 128`（对齐 `device.info`），scoped 待产品确认，见 A.4。
 - [~] 10 `workspaceId` / `endpointId` 作为 `required: false` 摘要字段写入；隐私暴露策略 scoped，见 A.4。
 - [ ] 11 `binding` → `device.enrollment` 的 generated legacy 文件（9.6）更新——本次不落地，留待 legacy-migration 专项（A.5）。
-- [ ] 12 Generator 完整生成 `protocol/axtp.protocol.yaml` 和 `docs/generated/*`——待 Stage 50 重跑（A.5）。
+- [x] 12 Generator 已生成 `contract/protocol/axtp.protocol.yaml`、`contract/generated/*`、`contract/mcp/*`（v0.10 采纳后生成，v0.11 修订后重生成，含 `device.unenroll`）。
+- [x] 13 `device.unenroll` 已采纳（v0.11，2026-12-16）：method `0x0105`、bitOffset 4，request `UnenrollParams`（registry 名 `DeviceUnenrollParams`，fieldId `0x01`–`0x02`）/ response `SetEnrollmentStateResult`（复用）；capability 新增字段 `0x08 supportsLocalUnenroll`；错误码复用、不新增（A.1 / A.2 / A.3）。
 
 > `[x]` 已落实；`[~]` scoped 采纳（默认值已写入，确认后走 amend）；`[ ]` 留待后续阶段（Stage 50 / legacy-migration 专项）。
