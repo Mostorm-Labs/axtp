@@ -4,6 +4,137 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.26.0
+
+### Protocol
+
+- Adds device-initiated unenroll to the `device` domain, draft:
+  `device.unenroll` (0x0105, `bitOffset` 4). An enrolled device calls it
+  to ask the cloud to release its own enrollment. The device enters
+  `unenrolling` only after the success response, then cleans up locally
+  and reaches `unmanaged`.
+- The method is device-to-cloud over `AXTP-WS-CLOUD-REVERSE`. The device
+  is the Logical Server there, where a request without `m.dst` targets
+  the Logical Server, so the device MUST set `m.dst` to the cloud service
+  Endpoint ID obtained from trusted configuration. Identity is the
+  device bound to the session; the request carries no target parameter.
+- The request is `DeviceUnenrollParams`: an optional `reason` with the
+  candidate values `user_unenrolled` (default), `device_reset` and
+  `unknown`, and an optional `message` of at most 512 characters. The
+  response reuses `DeviceSetEnrollmentStateResult`; on success
+  `state.state` is `unmanaged`.
+- The cloud validates in order: session, method availability, identity,
+  rate limit, parameters, the enrollment record, the workspace policy,
+  then releases. A device without an enrollment record gets an idempotent
+  success. A workspace policy that forbids device-initiated unenroll gets
+  `PERMISSION_DENIED`.
+- The method declares `SEC_AUTH_REQUIRED`, `BUSY` and `UNAVAILABLE`
+  besides the common errors. Failure responses follow `specs/20-core.md`:
+  `status.ok=false`, a non-zero `status.code` and no business `result`.
+- Neither the `device.enrollmentStateChanged` event nor a
+  `device.getEnrollmentState` calibration is by itself a reason to
+  release workspace membership. Membership is released only by a
+  `device.unenroll` request that passed the policy check, by a
+  management-plane operation, or under the deployment rules by a
+  calibration that reported `unenrolling` or `unmanaged`. That last path
+  must meet all of these conditions:
+  - Device-initiated unenroll is enabled in the deployment, and the
+    workspace policy allows it at release time.
+  - It applies only to the device bound to the session that was
+    calibrated, never to a record matched through self-reported fields
+    such as `deviceId`.
+  - It releases only the enrollment record that was current at
+    calibration time.
+  - It is audited, with its calibration origin marked.
+- A local caller's `device.setEnrollmentState` with
+  `desiredState: "unmanaged"` is confirmed with the cloud first when the
+  device is `enrolled` and declares `supportsLocalUnenroll`: the device
+  calls `device.unenroll` once and answers the caller with that result.
+  A rejection is returned with its own code. A cloud that could not be
+  reached, or that answered with a transient failure, gives
+  `UNAVAILABLE`.
+- `device.enrollmentStateChanged` gains `device.unenroll` as a trigger.
+  The candidate values gain `device_reset` for `reason` and `unenroll`
+  for `triggerMethod`.
+- The device-side rules are recorded in
+  `workspace/protocol/device/device.enrollment.md`: persisting a pending
+  unenroll marker before the request and resending on the next session;
+  clearing the marker on success, on a terminal rejection or when the
+  device leaves `enrolled`; not forwarding a `device.unenroll` that
+  another party originated; and treating device-provided text as
+  untrusted in audit views.
+
+### Registry
+
+- Updates `contract/registry/domains/device/domain.yaml`: adds method
+  0x0105 with `bitOffset` 4, the schema `DeviceUnenrollParams`, and the
+  optional capability field
+  `DeviceEnrollmentCapability.supportsLocalUnenroll` (0x08). The
+  `device.enrollmentStateChanged` trigger gains `device.unenroll`.
+- `device.setEnrollmentState` declares `UNAVAILABLE` and
+  `SEC_AUTH_REQUIRED`. Its wire format and its state-machine rules are
+  unchanged.
+- The descriptions of `DeviceSetEnrollmentStateResult` and of the
+  `reason` and `triggerMethod` fields list the new candidates and the
+  `device.unenroll` semantics. No description is removed.
+- No error code is added. Method IDs, `bitOffset`s, field IDs, names and
+  statuses of the existing facts are unchanged.
+- Generated artifacts are refreshed via the generator only:
+  `contract/protocol/axtp.protocol.yaml`, `contract/generated/**`,
+  `contract/mcp/**` and the generator protocol snapshots.
+
+### Schemas
+
+- Adds `DeviceUnenrollParams` with the optional fields `reason` (0x01)
+  and `message` (0x02, at most 512 characters).
+- `DeviceEnrollmentCapability` gains the optional `supportsLocalUnenroll`
+  (0x08). `DeviceSetEnrollmentStateResult` keeps its shape; only its
+  descriptions change.
+
+### Conformance
+
+- No conformance case is added for `device.unenroll`; the
+  `device.enrollment` feature has no conformance level yet. The test
+  notes for the new flows are in section 11 of the draft.
+- The repository checks and the 79 existing conformance cases pass, but
+  no device or platform has exercised `device.unenroll`.
+
+### Migration
+
+- No method ID, field ID or error code value changes. A device that does
+  not call `device.unenroll` needs no wire change.
+- A cloud that predates this tag answers `device.unenroll` with
+  `RPC_METHOD_NOT_FOUND` or `NOT_SUPPORTED`. The device then stays
+  `enrolled` and reports that an administrator has to unbind it from the
+  cloud. This has not been verified against a deployed cloud.
+- A caller of `device.setEnrollmentState` can now also receive
+  `UNAVAILABLE` and `SEC_AUTH_REQUIRED` on a device that declares
+  `supportsLocalUnenroll`. Deployed callers have not been checked.
+- Whether a device may unbind itself while offline, whether the
+  workspace policy is delivered to the device, and whether an
+  administrator-issued unenroll code is needed are open questions. They
+  are recorded as review questions in the draft. The default of the
+  workspace policy is deployment configuration and is not part of the
+  registry.
+
+### Runtime Impact
+
+- Device implementations MUST set `m.dst` for `device.unenroll` and MUST
+  NOT fall back to the default route when the cloud Endpoint ID is
+  missing. They MUST NOT forward a `device.unenroll` that another party
+  originated to the cloud.
+- Device implementations SHOULD persist the pending-unenroll marker
+  before the request and resend it on the next session. They MUST NOT
+  enter `unenrolling` before a success response.
+- Cloud implementations MUST apply the validation order, the per-device
+  idempotency and the release-basis rules above, and MUST keep the
+  device's trusted binding after a release.
+- Runtimes that bind this tag and implement the device domain should
+  regenerate from the Protocol IR. One method ID, one schema and one
+  optional capability field are new.
+- Device and platform verification of `device.unenroll` has not been
+  done and must be completed before relying on it.
+
 ## spec/v0.25.0
 
 ### Protocol
