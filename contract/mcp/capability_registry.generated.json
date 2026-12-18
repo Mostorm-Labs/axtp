@@ -77,6 +77,18 @@
       "idHex": "0x0301"
     },
     {
+      "id": 770,
+      "name": "system.scriptExecution",
+      "domain": "system",
+      "status": "draft",
+      "description": "All four methods require an authenticated, encrypted, authorized AXTP-WS-CLOUD-REVERSE management session in APP_READY. Verify target, current permissions and original task scope on each operation, including duplicate creates and after rebinding. Deny unauthorized access without disclosing task data. Require local opt-in, restricted execution identity and CPU, memory, process count, runtime and output limits. Never launch if controls cannot be established or substitute a privileged identity. Install independent timeout protection before launch. On startup confirmation timeout initiate cleanup immediately. Keep the slot occupied until all task processes have stopped. Disconnect does not stop tasks. Never resume execution after restart. Deduplication lasts only while records exist. Restart can lose results. Require explicit administrator confirmation of duplicate side effects before manually rerunning with a new ID. No rollback guarantee, events or STREAM.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "type": "object",
+      "schema": "ScriptExecutionCapability",
+      "idHex": "0x0302"
+    },
+    {
       "id": 1025,
       "name": "firmware.update",
       "domain": "firmware",

@@ -64,3 +64,4 @@ workspace/business/<requirement>.md 或业务场景 / UI 原型 / 用户 story
 | NA20/NT10 Device Streaming Audio And Video | [device-streaming-audio-video.md](device-streaming-audio-video.md) | 已进入 protocol draft | 采纳 `video.stream` / `audio.stream` 和媒体 STREAM profile。 |
 | Video Framing Modes | [video-framing-modes.md](video-framing-modes.md) | flow design | 缺口已路由到 `video.framing` 草案（联动 `camera.ptz`），待采纳评审。 |
 | VM33PRO Basketball Shot And Goal Detection | [vm33pro-basketball-event-detection.md](vm33pro-basketball-event-detection.md) | flow design | 覆盖 `sport` 域共享事件检测控制；缺口转入对应草案评审。 |
+| Device Remote Script Execution | [device-remote-script-execution.md](device-remote-script-execution.md) | flow design | domain 已选 `system`（备选 `diagnostic`），下一步进入 `draft-business-protocol`。 |

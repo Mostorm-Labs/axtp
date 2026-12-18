@@ -1,5 +1,5 @@
 domain: system
-description: OS lifecycle timed reboot and shutdown schedules (query, full-replacement set, and schedule change notification).
+description: OS lifecycle schedules and restricted asynchronous script execution.
 
 methods:
   - id: 0x0301
@@ -91,6 +91,90 @@ methods:
       - INVALID_ARGUMENT
       - INVALID_STATE
       - PERMISSION_DENIED
+
+  - id: 0x0305
+    name: system.getScriptExecutionCapabilities
+    domain: system
+    status: draft
+    bitOffset: 4
+    since: 1.0.0
+    description: Read local policy and limits without side effects, including enabled=false when disabled. Refresh before initial dispatch and before new work after reconnect. Existing tasks can be queried directly.
+    rpc_op: request_response
+    request_schema: GetScriptExecutionCapabilitiesParams
+    response_schema: GetScriptExecutionCapabilitiesResult
+    recommended_encoding:
+      - json
+    capabilities:
+      - system.scriptExecution
+    errors:
+      - SUCCESS
+      - NOT_SUPPORTED
+      - PERMISSION_DENIED
+
+  - id: 0x0306
+    name: system.createScriptExecution
+    domain: system
+    status: draft
+    bitOffset: 5
+    since: 1.0.0
+    description: Accept asynchronously without a device queue. Check current authorization and original task scope before returning an existing snapshot. While a record exists, identical decoded interpreter and script return its current snapshot even when busy or disabled. Conflicting content is INVALID_ARGUMENT. For new work, reject disabled policy or unsupported interpreter with NOT_SUPPORTED, oversize input with CAPABILITY_LIMIT_EXCEEDED, and occupied slot, unconfirmed cleanup or full cache with BUSY. Atomically deduplicate, reserve the single slot and result space and register before launch. Freeze scope, interpreter, restricted identity and limits. Only the dispatcher that durably changed pending to acceptance unknown may send once. Never automatically replay an uncertain create, including after restart. Query the same executionId instead. Requeue only on a matching BUSY with no earlier uncertain send, no known acceptance and a valid uncanceled task.
+    rpc_op: request_response
+    request_schema: CreateScriptExecutionParams
+    response_schema: ScriptExecutionSnapshot
+    recommended_encoding:
+      - json
+    capabilities:
+      - system.scriptExecution
+    errors:
+      - SUCCESS
+      - NOT_SUPPORTED
+      - PERMISSION_DENIED
+      - INVALID_ARGUMENT
+      - CAPABILITY_LIMIT_EXCEEDED
+      - BUSY
+
+  - id: 0x0307
+    name: system.getScriptExecution
+    domain: system
+    status: draft
+    bitOffset: 6
+    since: 1.0.0
+    description: Poll by original executionId without extending retention. Return a snapshot during execution and include both streams and truncation atomically at completion. NOT_FOUND cannot prove non-execution. For uncertain acceptance retry reads within a bounded window from dispatch registration, unchanged by restart or reconnect. Preserve known terminal state and report unknown outcome if unresolved. Never regress state or merge conflicting terminal results.
+    rpc_op: request_response
+    request_schema: ScriptExecutionRef
+    response_schema: ScriptExecutionResult
+    recommended_encoding:
+      - json
+    capabilities:
+      - system.scriptExecution
+    errors:
+      - SUCCESS
+      - NOT_SUPPORTED
+      - PERMISSION_DENIED
+      - INVALID_ARGUMENT
+      - NOT_FOUND
+
+  - id: 0x0308
+    name: system.cancelScriptExecution
+    domain: system
+    status: draft
+    bitOffset: 7
+    since: 1.0.0
+    description: Register cancellation and stop asynchronously. Prevent launch if still possible. Return current snapshot on repeated cancellation and preserve terminal results. First established cause wins. Return INVALID_STATE if timeout or launch failure already initiated cleanup and no terminal state is available. NOT_FOUND does not confirm cancellation. Poll to confirm. A pending task withdrawn before dispatch registration is canceled locally.
+    rpc_op: request_response
+    request_schema: ScriptExecutionRef
+    response_schema: ScriptExecutionSnapshot
+    recommended_encoding:
+      - json
+    capabilities:
+      - system.scriptExecution
+    errors:
+      - SUCCESS
+      - NOT_SUPPORTED
+      - PERMISSION_DENIED
+      - INVALID_ARGUMENT
+      - NOT_FOUND
+      - INVALID_STATE
 
 events:
   - id: 0x0301
@@ -267,6 +351,177 @@ types:
         required: true
         description: Supported trigger types as a subset of the SystemSchedule.triggerType enum values (currently weekly).
 
+  GetScriptExecutionCapabilitiesParams:
+    kind: object
+    description: Empty capability query.
+    fields: []
+
+  GetScriptExecutionCapabilitiesResult:
+    kind: object
+    description: Current local script policy and limits.
+    fields:
+      - id: 0x01
+        name: capability
+        type: ScriptExecutionCapability
+        required: true
+        description: Device capability descriptor.
+
+  CreateScriptExecutionParams:
+    kind: object
+    description: One inline script for one target device.
+    fields:
+      - id: 0x01
+        name: executionId
+        type: string
+        required: true
+        maxLength: 64
+        description: Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential.
+      - id: 0x02
+        name: interpreter
+        type: enum
+        required: true
+        enum: [shell, powershell]
+        description: Select a locally supported interpreter. Never fall back to another interpreter.
+      - id: 0x03
+        name: script
+        type: string
+        required: true
+        description: Nonempty UTF-8 text within maxScriptBytes, without NUL or leading BOM. Preserve whitespace, line endings and Unicode exactly. Never log script text.
+
+  ScriptExecutionRef:
+    kind: object
+    description: Reference for authorized query and cancellation.
+    fields:
+      - id: 0x01
+        name: executionId
+        type: string
+        required: true
+        maxLength: 64
+        description: Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential.
+
+  ScriptExecutionSnapshot:
+    kind: object
+    description: Acceptance or cancellation snapshot without output. A terminal snapshot may be returned immediately. Read output with system.getScriptExecution.
+    fields:
+      - id: 0x01
+        name: executionId
+        type: string
+        required: true
+        maxLength: 64
+        description: Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential.
+      - id: 0x02
+        name: state
+        type: enum
+        required: true
+        enum: [running, succeeded, failed, timedOut, canceled]
+        description: Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut.
+      - id: 0x03
+        name: cancelRequested
+        type: bool
+        required: false
+        default: false
+        description: True once cancellation is accepted, including canceled. Remains true for the record lifetime.
+      - id: 0x04
+        name: exitCode
+        type: int64
+        required: false
+        description: Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise.
+      - id: 0x05
+        name: reason
+        type: enum
+        required: false
+        enum: [launchFailed, launchUnconfirmed, nonZeroExit, executionError, stopUnconfirmed]
+        description: Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit.
+
+  ScriptExecutionResult:
+    kind: object
+    description: Flat snapshot and terminal output. Omit all output fields while running. Freeze all three at completion. Drain both streams even after truncation, replace invalid sequences with U+FFFD and retain complete UTF-8 prefixes. Display only as plain text and do not log output.
+    fields:
+      - id: 0x01
+        name: executionId
+        type: string
+        required: true
+        maxLength: 64
+        description: Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential.
+      - id: 0x02
+        name: state
+        type: enum
+        required: true
+        enum: [running, succeeded, failed, timedOut, canceled]
+        description: Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut.
+      - id: 0x03
+        name: cancelRequested
+        type: bool
+        required: false
+        default: false
+        description: True once cancellation is accepted, including canceled. Remains true for the record lifetime.
+      - id: 0x04
+        name: exitCode
+        type: int64
+        required: false
+        description: Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise.
+      - id: 0x05
+        name: reason
+        type: enum
+        required: false
+        enum: [launchFailed, launchUnconfirmed, nonZeroExit, executionError, stopUnconfirmed]
+        description: Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit.
+      - id: 0x06
+        name: stdout
+        type: string
+        required: false
+        description: Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity.
+      - id: 0x07
+        name: stderr
+        type: string
+        required: false
+        description: Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity.
+      - id: 0x08
+        name: truncated
+        type: bool
+        required: false
+        description: Required at completion. True if either stream lost content due to its limit.
+
+  ScriptExecutionCapability:
+    kind: object
+    description: Local policy for a single concurrent execution. Account for worst-case JSON escaping and full envelopes when advertising limits. Do not enable if minimum requests and required responses cannot fit.
+    fields:
+      - id: 0x01
+        name: enabled
+        type: bool
+        required: true
+        description: Local enablement, off by default. Busy does not change this flag. Disabling rejects new work but preserves authorized reads and cancellation and existing execution policy.
+      - id: 0x02
+        name: interpreters
+        type: array
+        required: true
+        array:
+          item_type: string
+        description: Distinct supported values from the interpreter enum in CreateScriptExecutionParams (shell, powershell). At least one when enabled. Each maps to one local interpreter.
+      - id: 0x03
+        name: maxScriptBytes
+        type: uint32
+        required: true
+        min: 1
+        description: Maximum decoded script size in UTF-8 bytes.
+      - id: 0x04
+        name: maxOutputBytes
+        type: uint32
+        required: true
+        description: Combined UTF-8 output limit in bytes. Zero suppresses both streams.
+      - id: 0x05
+        name: executionTimeLimitMs
+        type: uint32
+        required: true
+        min: 1
+        description: Monotonic runtime limit in milliseconds from actual interpreter start. Initiate stop at expiry regardless of launch confirmation or connection.
+      - id: 0x06
+        name: resultRetentionMs
+        type: uint32
+        required: true
+        min: 1
+        description: Minimum terminal snapshot and output retention in milliseconds from completion during normal operation. Reads and duplicates do not extend it.
+
 capabilities:
   - id: 0x0301
     name: system.lifecycle
@@ -276,3 +531,20 @@ capabilities:
     description: Device supports timed reboot and shutdown schedule query, full-replacement set, and schedule change notification.
     type: object
     schema: SystemLifecycleCapability
+
+  - id: 0x0302
+    name: system.scriptExecution
+    domain: system
+    status: draft
+    since: 1.0.0
+    description: >-
+      All four methods require an authenticated, encrypted, authorized AXTP-WS-CLOUD-REVERSE management session in APP_READY.
+      Verify target, current permissions and original task scope on each operation, including duplicate creates and after rebinding.
+      Deny unauthorized access without disclosing task data. Require local opt-in, restricted execution identity and CPU, memory,
+      process count, runtime and output limits. Never launch if controls cannot be established or substitute a privileged identity.
+      Install independent timeout protection before launch. On startup confirmation timeout initiate cleanup immediately.
+      Keep the slot occupied until all task processes have stopped. Disconnect does not stop tasks. Never resume execution after restart.
+      Deduplication lasts only while records exist. Restart can lose results. Require explicit administrator confirmation of duplicate
+      side effects before manually rerunning with a new ID. No rollback guarantee, events or STREAM.
+    type: object
+    schema: ScriptExecutionCapability
