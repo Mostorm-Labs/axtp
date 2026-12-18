@@ -8957,6 +8957,16 @@ schemas:
         type: bool
         required: true
         description: Requires regionQ16_16 and phase/anchor support; otherwise false.
+  RequestTrialExpiryReminderResult:
+    kind: object
+    fields:
+      - fieldId: 1
+        name: outcome
+        type: enum
+        required: true
+        enumValues:
+          - ACCEPTED
+          - ALREADY_REQUESTED
   RegisterIdentityResult:
     kind: object
     description: Registration acceptance result. Registration does not trigger issuance; the platform issues plan
@@ -9351,6 +9361,11 @@ schemas:
         name: supportsTrialApplication
         type: bool
         required: true
+      - fieldId: 3
+        name: supportsTrialExpiryReminder
+        type: bool
+        required: false
+        description: Device supports user-initiated trial expiry reminders. Absence means unsupported.
   NetworkGetInterfacesParams:
     kind: object
     description: Selector for network interface enumeration.
@@ -14942,6 +14957,38 @@ methods:
       - SEC_AUTH_REQUIRED
       - LICENSE_IDENTITY_INVALID
       - LICENSE_DEVICE_NOT_FOUND
+  - name: license.requestTrialExpiryReminder
+    description: On explicit user action, request an email reminder for all active administrators with valid email addresses
+      in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty
+      object only. The cloud requires an active trial with more than zero and at most 7 days remaining by server time.
+      Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period. ACCEPTED means
+      committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
+    methodId: 6408
+    bitOffset: 7
+    domain: license
+    since: 1.0.0
+    status: draft
+    request:
+      type: Empty
+    response:
+      type: RequestTrialExpiryReminderResult
+    encodings:
+      - json
+    capabilities:
+      - license.planSelfService
+    events: []
+    errors:
+      - SUCCESS
+      - INVALID_ARGUMENT
+      - BUSY
+      - INTERNAL_ERROR
+      - SEC_AUTH_REQUIRED
+      - LICENSE_IDENTITY_INVALID
+      - LICENSE_DEVICE_NOT_FOUND
+      - LICENSE_DEVICE_NOT_BOUND
+      - LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE
+      - LICENSE_ADMIN_EMAIL_UNAVAILABLE
   - name: network.getInterfaces
     description: Return visible network interfaces and default interface identifiers.
     methodId: 3600
@@ -18530,8 +18577,8 @@ errors:
     status: draft
     severity: error
     retryable: false
-    message: The platform rejected license.applyTrial because the device is not bound to any workspace. Does not consume
-      trial eligibility. Used by the license business domain.
+    message: The platform rejected license.applyTrial or license.requestTrialExpiryReminder because the device is not bound
+      to any workspace. Does not consume trial eligibility.
   - name: LICENSE_TRIAL_ALREADY_USED
     code: 28678
     category: vendor
@@ -18550,6 +18597,22 @@ errors:
     retryable: false
     message: The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a
       retired catalog item. Does not consume trial eligibility. Used by the license business domain.
+  - name: LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE
+    code: 28680
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: error
+    retryable: false
+    message: The device has no active trial expiring within the next 7 days.
+  - name: LICENSE_ADMIN_EMAIL_UNAVAILABLE
+    code: 28681
+    category: vendor
+    since: 1.0.0
+    status: draft
+    severity: error
+    retryable: false
+    message: No active administrator of the device's current workspace has a usable email address for the trial expiry reminder.
 capabilities:
   - name: protocol.payload.control
     description: Device supports CONTROL payload.
@@ -18785,6 +18848,7 @@ capabilities:
     schema: LicenseReconciliationCapabilities
   - name: license.planSelfService
     description: Device supports querying its effective plan and applying for a trial over AXTP without user login.
+      User-initiated trial expiry reminders are optional.
     capabilityId: 6404
     domain: license
     since: 1.0.0

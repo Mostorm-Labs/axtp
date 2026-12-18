@@ -100,7 +100,36 @@ methods:
     capabilities: [license.planSelfService]
     errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND]
 
+  - id: 0x1908
+    name: license.requestTrialExpiryReminder
+    domain: license
+    status: draft
+    bitOffset: 7
+    since: 1.0.0
+    description: >-
+      On explicit user action, request an email reminder for all active administrators with valid email addresses
+      in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+      The cloud requires an active trial with more than zero and at most 7 days remaining by server time.
+      Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period.
+      ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: RequestTrialExpiryReminderResult
+    recommended_encoding: [json]
+    capabilities: [license.planSelfService]
+    errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_NOT_BOUND, LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE, LICENSE_ADMIN_EMAIL_UNAVAILABLE]
+
 types:
+  RequestTrialExpiryReminderResult:
+    kind: object
+    fields:
+      - id: 0x01
+        name: outcome
+        type: enum
+        enum: [ACCEPTED, ALREADY_REQUESTED]
+        required: true
+
   RegisterIdentityResult:
     kind: object
     description: Registration acceptance result. Registration does not trigger issuance; the platform issues plan credentials from its independent online evaluation, and they converge via delivery or reconciliation.
@@ -477,6 +506,11 @@ types:
         name: supportsTrialApplication
         type: bool
         required: true
+      - id: 0x03
+        name: supportsTrialExpiryReminder
+        type: bool
+        required: false
+        description: Device supports user-initiated trial expiry reminders. Absence means unsupported.
 
 capabilities:
   - id: 0x1901
@@ -511,6 +545,6 @@ capabilities:
     domain: license
     status: draft
     since: 1.0.0
-    description: Device supports querying its effective plan and applying for a trial over AXTP without user login.
+    description: Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional.
     type: object
     schema: LicensePlanSelfServiceCapabilities

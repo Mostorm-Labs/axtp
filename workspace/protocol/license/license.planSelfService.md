@@ -5,36 +5,40 @@ generated: true
 domain: license
 feature: license.planSelfService
 registry: contract/registry/domains/license/domain.yaml
-lastReviewed: 2026-12-15
+lastReviewed: 2026-12-18
 ---
 
 # license.planSelfService
 
 > Adoption note (2026-12-15): 已按 2026-12-15 用户确认的套餐自助设计采纳写入 `contract/registry/domains/license/domain.yaml`（domain `0x19`）与 `contract/registry/error/error_code.yaml`（vendor `0x7005`–`0x7007`），并于同日完成 Stage 50 生成刷新——IR 与 generated/mcp 产物已含本 feature 全部事实（本草案 `status: generated`）。后续语义变更 MUST 走 `amend-adopted-protocol`。
 
-**Registry item 分配**（已采纳，2026-12-15）：
+**Registry item 分配**（截至 2026-12-18）：
 
 | Registry item | Assignment | Binding |
 |---|---|---|
 | method `license.applyTrial` | id `0x1906`, bitOffset `5`, since `1.0.0` | `contract/registry/domains/license/domain.yaml` |
 | method `license.getCurrentPlan` | id `0x1907`, bitOffset `6`, since `1.0.0` | 同上 |
+| method `license.requestTrialExpiryReminder` | id `0x1908`, bitOffset `7`, since `1.0.0` | 同上 |
+| schema `RequestTrialExpiryReminderResult` | fieldId `0x01` | 同上 |
 | capability `license.planSelfService` | id `0x1904`（capability 独立编号空间，与 method `0x1904` 无冲突） | 同上 |
 | schema `ApplyTrialResult` | fieldIds `0x01`–`0x03` | 同上 |
 | schema `GetCurrentPlanResult` | fieldIds `0x01`–`0x07` | 同上 |
 | schema `LicensePlanSummary` | fieldIds `0x01`–`0x05` | 同上 |
-| schema `LicensePlanSelfServiceCapabilities` | fieldIds `0x01`–`0x02` | 同上 |
+| schema `LicensePlanSelfServiceCapabilities` | fieldIds `0x01`–`0x03` | 同上 |
 | vendor error `LICENSE_DEVICE_NOT_BOUND` | id `0x7005`（domain: vendor） | `contract/registry/error/error_code.yaml` |
 | vendor error `LICENSE_TRIAL_ALREADY_USED` | id `0x7006`（domain: vendor） | 同上 |
 | vendor error `LICENSE_PLAN_UNAVAILABLE` | id `0x7007`（domain: vendor） | 同上 |
+| vendor error `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE` | id `0x7008` | 同上 |
+| vendor error `LICENSE_ADMIN_EMAIL_UNAVAILABLE` | id `0x7009` | 同上 |
 
 ## 0. 速读结论
 
 | 项目 | 内容 |
 |---|---|
-| 这个能力做什么 | 设备本机经同一云反连 `APP_READY` 会话查询当前套餐（实时求值）并申请终身一次的试用期；云端按当前会话可信绑定的设备求值套餐与受理试用，凭证仍经既有下发与对账收敛。 |
-| 当前状态 | generated（已采纳写入 registry 并刷新到 generated 产物，2026-12-15） |
+| 这个能力做什么 | 设备本机经同一云反连 `APP_READY` 会话查询当前套餐（实时求值）、申请终身一次的试用期，并可由用户主动请求平台邮件提醒空间管理员；云端按当前会话可信绑定的设备求值套餐与受理试用，凭证仍经既有下发与对账收敛。 |
+| 当前状态 | generated（已采纳写入 registry 并刷新到 generated 产物，2026-12-18） |
 | 是否可直接实现 | 是。正式实现合同以 `contract/protocol/axtp.protocol.yaml` / `contract/generated/**` 为准。 |
-| 主要交互 | RPC（设备→云调用，两个新方法均须显式 `m.dst` 定向云服务 Endpoint；零自定义事件） |
+| 主要交互 | RPC（设备→云调用，三个方法均须显式 `m.dst` 定向云服务 Endpoint；零自定义事件） |
 | 是否使用 STREAM | 否 |
 | Registry readiness | ready（已采纳写入 registry 并随 Stage 50 刷新 generated） |
 | Conformance | needed（一致性用例另行登记，本草案不声明运行时结论） |
@@ -42,9 +46,9 @@ lastReviewed: 2026-12-15
 
 ## 1. 功能说明
 
-设备（接收桥 + 设备侧身份模块）在既有 `AXTP-WS-CLOUD-REVERSE` 反连会话进入 `APP_READY` 后，经本 feature 的两个方法查询当前套餐与申请试用。云端从**当前会话可信绑定的设备**取得调用身份（不收目标参数），实时按 `TRIAL > FREE > NONE` 求值套餐；试用受理终身一次、按事务提交即成功，凭证签发与交付仍由既有 `license.deliverCredential` / `license.reconcile` 链路收敛。本 feature 不引入新凭证格式、新事件或新的持久化结构；`NONE` 与无期限字段以显式 `null` 表达。
+设备（接收桥 + 设备侧身份模块）在既有 `AXTP-WS-CLOUD-REVERSE` 反连会话进入 `APP_READY` 后，经本 feature 的三个方法查询当前套餐、申请试用及请求到期提醒。云端从**当前会话可信绑定的设备**取得调用身份（不收目标参数），实时按 `TRIAL > FREE > NONE` 求值套餐；试用受理终身一次、按事务提交即成功，凭证签发与交付仍由既有 `license.deliverCredential` / `license.reconcile` 链路收敛。本 feature 不引入新凭证格式、新事件或新的凭证存储结构，提醒去重与邮件任务由平台内部持久化；`NONE` 与无期限字段以显式 `null` 表达。
 
-公共 RPC envelope、错误约定与 schema 展开遵循 [Protocol Draft Conventions](../draft-conventions.md)。既有授权生命周期（上线、注册、下发、回执、对账）见 [license-entitlement-lifecycle flow](../../flows/license-entitlement-lifecycle.md) 与同目录其余三篇 license 草案；本草案只定义套餐查询与试用申请。
+公共 RPC envelope、错误约定与 schema 展开遵循 [Protocol Draft Conventions](../draft-conventions.md)。既有授权生命周期（上线、注册、下发、回执、对账）见 [license-entitlement-lifecycle flow](../../flows/license-entitlement-lifecycle.md) 与同目录其余三篇 license 草案；本草案定义套餐查询、试用申请与用户主动发起的试用到期提醒。
 
 > 方向与寻址：cloud-reverse 通道中设备为逻辑服务端、云为逻辑客户端，二者均可在 `APP_READY` 会话发起 Request。Request 缺省 `m.dst` 指向当前会话的逻辑服务端（即设备），因此本 feature 的**设备→云 RPC 必须显式设置 `m.dst` 为云服务 Endpoint ID**；设备由可信服务配置取得该 ID（云端按 `specs/20-core.md` 的稳定 `service:<namespace>:<stableResourceId>` 端点标识规则或既有已配置的 opaque Endpoint ID 声明，配置值与云声明一致），**缺少该 ID 时禁止回退默认路由**。不新增发现字段，不从 `sid` 或未经验证的对端声明推导目标。既有方法的寻址合同不改。
 
@@ -52,7 +56,7 @@ lastReviewed: 2026-12-15
 
 | 类型 | 内容 |
 |---|---|
-| 包含 | 套餐实时查询（`TRIAL > FREE > NONE` + 试用历史 + 求值时间）、试用申请（终身一次、幂等受理、月末收敛的 3 个日历月有效期）、凭证未收敛标志（credentialPending）、设备侧套餐自助能力声明。 |
+| 包含 | 套餐实时查询（`TRIAL > FREE > NONE` + 试用历史 + 求值时间）、试用申请（终身一次、幂等受理、月末收敛的 3 个日历月有效期）、凭证未收敛标志（credentialPending）、试用到期邮件提醒、设备侧套餐自助能力声明。 |
 | 不包含 | 凭证签发/下发/回执/对账（归既有三个 license feature，链路复用不改线格式）；权益判定本身（设备内部，依据已安装凭证）；工作空间绑定与管理（设备须已绑定工作空间方可申请试用，绑定行为非本 feature）；试用撤销、套餐目录与定价管理（管理面）。 |
 | 数据面 | 所有操作均通过 RPC method 完成；本 feature 不定义 STREAM，零自定义事件。 |
 
@@ -64,8 +68,9 @@ lastReviewed: 2026-12-15
 |---|---|---|---|---|---|---|
 | `license.applyTrial` | command | 申请终身一次的设备试用期（受理即按 3 个日历月生效） | `Empty`（封闭空参数，见 §3.1.6） | `ApplyTrialResult` | 否 | draft |
 | `license.getCurrentPlan` | query | 实时查询当前套餐与试用历史 | `Empty`（封闭空参数，见 §3.2.6） | `GetCurrentPlanResult` | 否 | draft |
+| `license.requestTrialExpiryReminder` | command | 用户请求平台邮件提醒空间管理员 | `Empty`（封闭空参数） | `RequestTrialExpiryReminderResult` | 否 | draft |
 
-两个方法均：`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON（cloud-reverse 通道）、建议超时 10 秒、只声明上行限频 `BUSY`（见 §8）。调用身份恒为当前会话可信绑定的设备，方法不携带目标参数。
+三个方法均：`rpc_op: request_response`、`since: 1.0.0`、推荐编码仅 JSON（cloud-reverse 通道）、建议超时 10 秒、只声明上行限频 `BUSY`（见 §8）。调用身份恒为当前会话可信绑定的设备，方法不携带目标参数。
 
 ### 3.1 `license.applyTrial`
 
@@ -274,9 +279,50 @@ success:
 - 封闭空参数（本方法专用）：规则同 §3.1.6——先判本方法可用（不可用时不进入校验），再于会话及封装合法解析后、过滤或转换前检验原始 JSON `d.params`；缺席或空对象合法，非空对象、标量、数组、`null` 返回 `INVALID_ARGUMENT`；不将 message 标为解码失效，不关闭会话。
 - 上行限频：每设备调用频次超过部署设定阈值时返回可重试 `BUSY`；阈值由部署确定。
 
+### 3.3 `license.requestTrialExpiryReminder`
+
+用户在设备上点击「提醒空间管理员」后，设备向平台请求发送试用到期提醒邮件。仅用户主动操作可触发，上线、查询、进入提醒窗口均不得自动发起。沿用 §1 的可信设备会话与显式 `m.dst`，无需额外用户登录。
+
+#### 3.3.1 请求参数 Params：`Empty`
+
+沿用 §3.1.6 的封闭空参数校验。设备不得指定设备、空间、收件人、到期时间或邮件正文。
+
+#### 3.3.2 返回结果 Result：`RequestTrialExpiryReminderResult`
+
+| 字段名 | 类型 | 必填 | 取值范围 / 枚举 | 说明 |
+|---|---|---|---|---|
+| `outcome` | string enum | yes | `ACCEPTED` / `ALREADY_REQUESTED` | 邮件任务已持久化 / 过去 24 小时内已受理，不重复建任务。两者均不保证送达。 |
+
+#### 3.3.3 d block 示例
+
+```json
+{"id":103,"method":"license.requestTrialExpiryReminder","params":{}}
+```
+
+```json
+{"id":103,"status":{"ok":true,"code":0},"result":{"outcome":"ACCEPTED"}}
+```
+
+设备可显示「已提交提醒」或「24 小时内已提交过提醒」，不得提示已送达。
+
+#### 3.3.4 事件与邮件
+
+无自定义事件。平台异步向当前空间全部有效且邮箱可用的管理员发送邮件。建议包含工作空间名称、设备名称及编号、试用套餐、到期时间、剩余天数和套餐管理入口。模板、渠道和失败重试由平台内部管理，不向设备返回邮箱或投递状态。
+
+#### 3.3.5 错误
+
+复用 §3.2.5 的会话、身份、参数、限频和内部错误，以及 §8 的未绑定空间错误和两项提醒专用错误。失败无 `result`，不创建任务、不占用提醒额度。任务提交失败返回 `INTERNAL_ERROR`。上行限频 `BUSY` 与正常去重应答分开处理。
+
+#### 3.3.6 规则
+
+1. 设备可用 §3.2 的 `planKind=TRIAL` 且 `0 < expiresAt - evaluatedAt ≤ 604800 秒` 展示入口。平台受理时按自身 UTC 时间和实时台账重新校验，不能信任设备时间或先前查询。先检查当前空间绑定，再检查试用在效且剩余时间在上述窗口内。
+2. 按设备主体、当前工作空间、试用记录联合去重。距上次成功受理不足 86400 秒返回 `ALREADY_REQUESTED`，不延长窗口。达到 86400 秒且仍符合条件可再次受理。
+3. 首次或重新受理时，平台解析全部有效管理员的可用邮箱。无可用邮箱则拒绝。去重判断、受理记录与邮件任务提交须保证原子性，并发点击或应答丢失后重试不得重复建任务。提交后返回 `ACCEPTED`。
+4. 发送前复核空间绑定和收件人权限，避免向已失去权限的管理员泄露设备信息。投递失败由平台重试，设备无需重发。提醒不改变试用资格、期限、套餐、凭证或授权状态。
+
 ## 4. 事件 Events
 
-本 feature 不定义任何自定义事件。套餐视图与试用受理结果全部经 Request/Response 表达。
+本 feature 不定义任何自定义事件。套餐视图、试用与提醒受理结果全部经 Request/Response 表达。
 
 设计约束（与 license 域一致）：license 域零自定义事件——SDK broker 对带点号的未注册事件名静默丢弃，事件通道不可依赖。
 
@@ -284,13 +330,14 @@ success:
 
 Capability name: `license.planSelfService`。`[REVIEW-OK]`
 
-本 feature 两个方法均为设备→云调用（云端实现），capability 面向设备侧声明「设备本机具备套餐查询与试用申请的展示与发起能力」。capability ID 属独立编号空间：`0x1904` 与 method `0x1904`（`license.deliverCredential`）无冲突，已采纳登记。capability 声明不作为云端支持或授权的证明。
+本 feature 三个方法均为设备→云调用（云端实现），capability 面向设备侧声明「设备本机具备套餐查询、试用申请及可选的到期提醒发起能力」。capability ID 属独立编号空间：`0x1904` 与 method `0x1904`（`license.deliverCredential`）无冲突，已采纳登记。capability 声明不作为云端支持或授权的证明。
 
 | 能力字段 | 类型 | 必填 | 取值范围 / 枚举 | 默认值 | 说明 |
 |---|---|---:|---|---|---|
 | `capability` | string | yes | fixed `license.planSelfService` | none | capability 名称。 |
 | `supportsPlanQuery` | bool | yes | true / false | none | 设备支持发起套餐查询并展示结果。 |
 | `supportsTrialApplication` | bool | yes | true / false | none | 设备支持发起试用申请。 |
+| `supportsTrialExpiryReminder` | bool | no | true / false | false | 支持用户主动请求提醒，缺失按不支持处理。 |
 
 ## 6. 字段 / Schemas
 
@@ -301,6 +348,7 @@ Capability name: `license.planSelfService`。`[REVIEW-OK]`
 | Schema | 用途 | 定义位置 |
 |---|---|---|
 | `ApplyTrialResult` | 试用受理应答（outcome / plan / credentialPending） | §3.1.2 |
+| `RequestTrialExpiryReminderResult` | 提醒受理应答 | §3.3.2 |
 | `GetCurrentPlanResult` | 套餐查询应答（planKind + 可空字段 + 试用历史 + 求值时间） | §3.2.2 |
 | `LicensePlanSummary` | 套餐摘要（`ApplyTrialResult.plan` 内嵌；`planKind` 恒 `TRIAL`） | §6.2 |
 | `LicensePlanSelfServiceCapabilities` | 设备侧套餐自助能力声明 | §5 |
@@ -332,9 +380,17 @@ Capability name: `license.planSelfService`。`[REVIEW-OK]`
 （业务拒绝：0x7005 未绑定 / 0x7006 试用已用 / 0x7007 套餐不可用——不消耗资格）
 ```
 
+试用剩余不超过 7 天时的独立流程：
+
+```text
+用户点击提醒 → 设备调用 license.requestTrialExpiryReminder（m.dst 指向云服务，空 params）
+→ 平台校验绑定及试用窗口 → 24 小时内已受理则返回 ALREADY_REQUESTED
+→ 否则解析管理员邮箱并提交邮件任务 → 返回 ACCEPTED → 平台异步发信
+```
+
 ## 8. 错误
 
-本 feature 不新增通用错误；三个 vendor 错误 0x7005–0x7007 已采纳（domain: vendor，`contract/registry/error/error_code.yaml`，均为 `draft`、`retryable: false`）。错误分层（身份三层不混用）：
+本 feature 不新增通用错误；五个 vendor 错误 0x7005–0x7009 已采纳（domain: vendor，`contract/registry/error/error_code.yaml`，均为 `draft`、`retryable: false`）。错误分层（身份三层不混用）：
 
 | 层 | 错误 | 场景 |
 |---|---|---|
@@ -345,11 +401,13 @@ Capability name: `license.planSelfService`。`[REVIEW-OK]`
 
 | 错误 | 适用场景 | 说明 |
 |---|---|---|
-| `LICENSE_DEVICE_NOT_BOUND` | 设备主体未绑定工作空间（试用只能记到当前设备且须已绑定工作空间）。 | **已采纳：0x7005**（domain: vendor；`retryable: false`）。0x7005 原为「码位保留不启用」，2026-12-15 解除该预留并由本 feature 启用（见 `license.registration` §8 修订记录）。 |
+| `LICENSE_DEVICE_NOT_BOUND` | 设备主体未绑定工作空间（试用申请与到期提醒均须已绑定工作空间）。 | **已采纳：0x7005**（domain: vendor；`retryable: false`）。0x7005 原为「码位保留不启用」，2026-12-15 解除该预留并由本 feature 启用（见 `license.registration` §8 修订记录）。 |
 | `LICENSE_TRIAL_ALREADY_USED` | 试用资格已消耗（试用已到期或被撤销），终身一次。 | **已采纳：0x7006**（domain: vendor；`retryable: false`）。 |
 | `LICENSE_PLAN_UNAVAILABLE` | 套餐未初始化或相关目录项已退休。 | **已采纳：0x7007**（domain: vendor；`retryable: false`）。 |
-| `INVALID_ARGUMENT` | 封闭空参数违反（非空对象、标量、数组、`null`）。 | 已采纳 0x000A；裁剪前校验，单次 RPC 拒绝、不关闭会话（仅这两个新方法启用该规则）。 |
-| `BUSY` | 上行限频。 | **已采纳：0x0005**（domain: common，`retryable: true`）；本 feature 两方法与既有 `registerIdentity` / `reportReceipt` / `reconcile` 共五个上行方法声明限频；阈值部署确定。 |
+| `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE` | 非试用、已到期、已撤销或剩余超过 7 天。 | 0x7008，仅提醒，刷新套餐视图。 |
+| `LICENSE_ADMIN_EMAIL_UNAVAILABLE` | 当前空间没有有效管理员的可用邮箱。 | 0x7009，仅提醒，待管理面修复。 |
+| `INVALID_ARGUMENT` | 封闭空参数违反（非空对象、标量、数组、`null`）。 | 已采纳 0x000A；裁剪前校验，单次 RPC 拒绝、不关闭会话（本 feature 三个方法启用该规则）。 |
+| `BUSY` | 上行限频。 | **已采纳：0x0005**（domain: common，`retryable: true`）；本 feature 三方法与既有 `registerIdentity` / `reportReceipt` / `reconcile` 共六个上行方法声明限频；阈值部署确定。 |
 | `SEC_AUTH_REQUIRED` | 会话有效但无可信设备绑定。 | 已采纳 0x1401（domain: auth）。 |
 | `INTERNAL_ERROR` | 平台内部错误。 | 已采纳 0x000E。 |
 
@@ -361,12 +419,14 @@ Capability name: `license.planSelfService`。`[REVIEW-OK]`
 
 | 类型 | 要点 |
 |---|---|
-| registry readiness | adopted——已写入 `contract/registry/domains/license/domain.yaml`（0x1906 / 0x1907 / capability 0x1904 / 四个 schema）与 `contract/registry/error/error_code.yaml`（0x7005–0x7007，vendor），并经 Stage 50 刷新 generated（2026-12-15）。 |
+| registry readiness | adopted——已写入 `contract/registry/domains/license/domain.yaml`（0x1906–0x1908 / capability 0x1904 / 五个 schema）与 `contract/registry/error/error_code.yaml`（0x7005–0x7009，vendor），并经 Stage 50 刷新 generated（2026-12-18）。 |
 | happy path | 首次试用 GRANTED（起止时刻按 UTC + 3 个日历月）；`getCurrentPlan` 三档返回与到期/撤销后回落（`TRIAL > FREE > NONE`）。 |
 | boundary case | 月底生效时刻收敛（如 11 月 30 日 + 3 月 → 2 月末取月末、保留时分秒）；`NONE` 必传 `null` 显式出现；`FREE` 的 `expiresAt=null`；`credentialPending` 与后续交付/对账收敛闭环。 |
 | 并发 / 幂等 | 并发申请不能多发；重复申请 `ALREADY_ACTIVE` 且起止时刻不变（跨步骤同一试用起止时刻一致）。 |
 | error case | 封闭空参数：非空对象、标量、数组、`null` 均按 `INVALID_ARGUMENT` 拒绝且不关闭会话（缺席与 `{}` 通过）；身份三层不混用（核心会话层拒绝 / `SEC_AUTH_REQUIRED` / `LICENSE_IDENTITY_INVALID` / `LICENSE_DEVICE_NOT_FOUND`）；三种试用业务拒绝固定码且不消耗资格；失败响应无 `result`。 |
-| rate limit | 五个上行方法限频 `BUSY` 可重试；限频拒绝不改变试用资格、签发或交付状态。 |
+| 提醒边界 | 未点击不发送。剩余 604801 秒拒绝，604800 秒和 1 秒可受理，0 秒、撤销、FREE/NONE 拒绝。未绑定回 0x7005，无收件人回 0x7009。 |
+| 提醒去重与投递 | 并发或应答丢失只建一个任务，86399 秒重复不延长窗口，86400 秒重新校验。验证全部有效管理员、空间变更、无效邮箱、投递失败重试及旧设备缺失能力字段。 |
+| rate limit | 六个上行方法限频 `BUSY` 可重试；限频拒绝不改变试用资格、签发或交付状态。 |
 | 真机 / 部署门槛（不在本草案静态验收内） | 设备→云 RPC 的 `m.dst` 定向：上线前须验证实际 SDK 支持该方向与寻址；会话设备绑定的可信性由部署保证；既有旧端点对未登记方法返回 `RPC_METHOD_NOT_FOUND` / `NOT_SUPPORTED` 且会话保持，用既有通用降级用例覆盖，不重复登记。 |
 
 ## 11. 待确认问题
@@ -384,10 +444,11 @@ Capability name: `license.planSelfService`。`[REVIEW-OK]`
 |---|---|---|---|
 | 2026-12-15 | 初版起草（method 候选 0x1906 / 0x1907、capability 候选 0x1904、schema 候选 `ApplyTrialResult` / `GetCurrentPlanResult` / `LicensePlanSummary` / `LicensePlanSelfServiceCapabilities`、vendor 错误候选 0x7005–0x7007）。 | 2026-12-15 用户确认的套餐自助设计（设备套餐查询 + 试用申请，复用云反连通道，不引入新凭证格式或事件）。 | 新增可选 `draft` feature；既有方法线格式、ID、bitOffset、字段与编码不变；封闭空参数规则仅对本 feature 两方法启用；0x7005 预留解除随采纳落地。 |
 | 2026-12-15 | Stage 30 采纳（method 0x1906 / 0x1907、capability 0x1904、schema `ApplyTrialResult` / `GetCurrentPlanResult` / `LicensePlanSummary` / `LicensePlanSelfServiceCapabilities`、vendor 错误 0x7005–0x7007），并经 Stage 50 刷新 generated（本草案 `status: generated`）。 | 草案评审通过后 registry/generated 落地。 | 既有方法线格式、ID、bitOffset、字段与编码不变。 |
+| 2026-12-18 | 新增 0x1908、提醒结果、可选能力字段 0x03 和错误 0x7008–0x7009，扩展 0x7005 适用方法。 | 用户确认主动提醒、7 天窗口、24 小时去重、全部有效管理员、到期后拒绝。 | 增量 draft，沿用既有编号与查询合同。更新 `contract/registry/domains/license/domain.yaml` 和 `contract/registry/error/error_code.yaml`。 |
 
 ## 附录 C. Registry 草案输入（已采纳定稿）
 
-已采纳（2026-12-15）——以下为实际分配值，与 `contract/registry/domains/license/domain.yaml` 及 `contract/registry/error/error_code.yaml` 一致。
+已采纳（2026-12-18 更新）——以下为实际分配值，与 `contract/registry/domains/license/domain.yaml` 及 `contract/registry/error/error_code.yaml` 一致。
 
 ```yaml
 # contract/registry/domains/license/domain.yaml（节选——本 feature 部分，实际分配值）
@@ -418,16 +479,43 @@ methods:
     recommended_encoding: [json]
     capabilities: [license.planSelfService]
     errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND]
+  - id: 0x1908
+    name: license.requestTrialExpiryReminder
+    domain: license
+    status: draft
+    bitOffset: 7
+    since: 1.0.0
+    description: >-
+      On explicit user action, request an email reminder for all active administrators with valid email addresses
+      in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+      The cloud requires an active trial with more than zero and at most 7 days remaining by server time.
+      Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period.
+      ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: RequestTrialExpiryReminderResult
+    recommended_encoding: [json]
+    capabilities: [license.planSelfService]
+    errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_NOT_BOUND, LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE, LICENSE_ADMIN_EMAIL_UNAVAILABLE]
 capabilities:
   - id: 0x1904
     name: license.planSelfService
     domain: license
     status: draft
     since: 1.0.0
-    description: Device supports querying its effective plan and applying for a trial over AXTP without user login.
+    description: Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional.
     type: object
     schema: LicensePlanSelfServiceCapabilities
 types:
+  RequestTrialExpiryReminderResult:
+    kind: object
+    fields:
+      - id: 0x01
+        name: outcome
+        type: enum
+        enum: [ACCEPTED, ALREADY_REQUESTED]
+        required: true
   ApplyTrialResult:
     kind: object
     fields:
@@ -526,6 +614,11 @@ types:
         name: supportsTrialApplication
         type: bool
         required: true
+      - id: 0x03
+        name: supportsTrialExpiryReminder
+        type: bool
+        required: false
+        description: Device supports user-initiated trial expiry reminders. Absence means unsupported.
 ```
 
 ```yaml
@@ -536,4 +629,17 @@ types:
     name: LICENSE_TRIAL_ALREADY_USED
   - id: 0x7007
     name: LICENSE_PLAN_UNAVAILABLE
+  - id: 0x7008
+    name: LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE
+    domain: vendor
+    status: draft
+    description: The device has no active trial expiring within the next 7 days.
+    retryable: false
+
+  - id: 0x7009
+    name: LICENSE_ADMIN_EMAIL_UNAVAILABLE
+    domain: vendor
+    status: draft
+    description: No active administrator of the device's current workspace has a usable email address for the trial expiry reminder.
+    retryable: false
 ```

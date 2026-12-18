@@ -1124,7 +1124,7 @@ errors:
     name: LICENSE_DEVICE_NOT_BOUND
     domain: vendor
     status: draft
-    description: The platform rejected license.applyTrial because the device is not bound to any workspace. Does not consume trial eligibility. Used by the license business domain.
+    description: The platform rejected license.applyTrial or license.requestTrialExpiryReminder because the device is not bound to any workspace. Does not consume trial eligibility.
     retryable: false
 
   - id: 0x7006
@@ -1139,4 +1139,18 @@ errors:
     domain: vendor
     status: draft
     description: The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a retired catalog item. Does not consume trial eligibility. Used by the license business domain.
+    retryable: false
+
+  - id: 0x7008
+    name: LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE
+    domain: vendor
+    status: draft
+    description: The device has no active trial expiring within the next 7 days.
+    retryable: false
+
+  - id: 0x7009
+    name: LICENSE_ADMIN_EMAIL_UNAVAILABLE
+    domain: vendor
+    status: draft
+    description: No active administrator of the device's current workspace has a usable email address for the trial expiry reminder.
     retryable: false

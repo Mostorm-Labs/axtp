@@ -500,7 +500,7 @@
       "name": "license.planSelfService",
       "domain": "license",
       "status": "draft",
-      "description": "Device supports querying its effective plan and applying for a trial over AXTP without user login.",
+      "description": "Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional.",
       "since": "1.0.0",
       "deprecated": false,
       "type": "object",
