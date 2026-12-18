@@ -157,6 +157,8 @@
 | `0x7005` | `LICENSE_DEVICE_NOT_BOUND` | vendor | draft | false |
 | `0x7006` | `LICENSE_TRIAL_ALREADY_USED` | vendor | draft | false |
 | `0x7007` | `LICENSE_PLAN_UNAVAILABLE` | vendor | draft | false |
+| `0x7008` | `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE` | vendor | draft | false |
+| `0x7009` | `LICENSE_ADMIN_EMAIL_UNAVAILABLE` | vendor | draft | false |
 | `0x7F01` | `LEGACY_CMD_UNMAPPED` | legacy | mvp | false |
 | `0x7F02` | `LEGACY_STATUS_UNMAPPED` | legacy | mvp | false |
 | `0x7F03` | `LEGACY_PAYLOAD_INVALID` | legacy | mvp | false |

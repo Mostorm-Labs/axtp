@@ -125,3 +125,4 @@
 | `0x1905` | `license.resolveCredential` | license | draft | ResolveCredentialParams | ResolveCredentialResult | - |
 | `0x1906` | `license.applyTrial` | license | draft | Empty | ApplyTrialResult | - |
 | `0x1907` | `license.getCurrentPlan` | license | draft | Empty | GetCurrentPlanResult | - |
+| `0x1908` | `license.requestTrialExpiryReminder` | license | draft | Empty | RequestTrialExpiryReminderResult | - |

@@ -13025,6 +13025,23 @@
       ]
     },
     {
+      "name": "RequestTrialExpiryReminderResult",
+      "type": "object",
+      "fields": [
+        {
+          "id": 1,
+          "name": "outcome",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "ACCEPTED",
+            "ALREADY_REQUESTED"
+          ]
+        }
+      ]
+    },
+    {
       "name": "RegisterIdentityResult",
       "type": "object",
       "description": "Registration acceptance result. Registration does not trigger issuance; the platform issues plan credentials from its independent online evaluation, and they converge via delivery or reconciliation.",
@@ -13609,6 +13626,14 @@
           "type": "bool",
           "required": true,
           "deprecated": false
+        },
+        {
+          "id": 3,
+          "name": "supportsTrialExpiryReminder",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "description": "Device supports user-initiated trial expiry reminders. Absence means unsupported."
         }
       ]
     },

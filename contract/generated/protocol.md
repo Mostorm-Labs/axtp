@@ -49,7 +49,7 @@
 | device | 5 | 1 |
 | firmware | 4 | 2 |
 | input | 2 | 0 |
-| license | 7 | 0 |
+| license | 8 | 0 |
 | network | 18 | 8 |
 | signage | 6 | 1 |
 | software | 6 | 2 |
@@ -241,7 +241,7 @@ Generated capabilities are the feature-level switches that runtimes and devices 
 | 0x1901 | license.registration | license | draft | object | LicenseRegistrationCapabilities | Device registers its identity after successful connection identification and accepts credentials that the platform issues asynchronously from its online plan evaluation. |
 | 0x1902 | license.credentialDelivery | license | draft | object | LicenseCredentialDeliveryCapabilities | Device receives signed credentials, verifies and installs them atomically, and reports delivery receipts. |
 | 0x1903 | license.reconciliation | license | draft | object | LicenseReconciliationCapabilities | Device persists the held credential version pair and reports it for reconciliation and pre-delivery probes. |
-| 0x1904 | license.planSelfService | license | draft | object | LicensePlanSelfServiceCapabilities | Device supports querying its effective plan and applying for a trial over AXTP without user login. |
+| 0x1904 | license.planSelfService | license | draft | object | LicensePlanSelfServiceCapabilities | Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional. |
 
 ## Typed Input STREAM Data
 
@@ -334,7 +334,7 @@ The generated registry groups methods by domain. Each method keeps a stable `bit
 | device | 0: device.getInfo<br>1: device.getPairingCode<br>2: device.getEnrollmentState<br>3: device.setEnrollmentState<br>4: device.unenroll |
 | firmware | 0: firmware.getUpdateCapabilities<br>1: firmware.beginUpdate<br>3: firmware.getUpdateState<br>2: firmware.finishUpdate |
 | input | 0: input.openStream<br>1: input.closeStream |
-| license | 0: license.registerIdentity<br>1: license.reportReceipt<br>2: license.reconcile<br>3: license.deliverCredential<br>4: license.resolveCredential<br>5: license.applyTrial<br>6: license.getCurrentPlan |
+| license | 0: license.registerIdentity<br>1: license.reportReceipt<br>2: license.reconcile<br>3: license.deliverCredential<br>4: license.resolveCredential<br>5: license.applyTrial<br>6: license.getCurrentPlan<br>7: license.requestTrialExpiryReminder |
 | network | 2: network.getIpConfig<br>3: network.setIpConfig<br>5: network.getWifiConfig<br>6: network.setWifiConfig<br>7: network.scanWifi<br>8: network.connectWifi<br>9: network.disconnectWifi<br>10: network.getWifiState<br>12: network.getApConfig<br>13: network.setApConfig<br>15: network.startAp<br>16: network.stopAp<br>14: network.getApState<br>0: network.getInterfaces<br>1: network.getInterfaceInfo<br>4: network.getWifiCapabilities<br>11: network.getApCapabilities<br>17: network.getApClients |
 | signage | 0: signage.getPlaylistCapabilities<br>1: signage.getPlaylistConfig<br>2: signage.setPlaylistConfig<br>3: signage.resetPlaylistConfig<br>4: signage.getPlaylistItemUrl<br>5: signage.getPlaylistItem |
 | software | 0: software.getConfig<br>1: software.setConfig<br>2: software.resetConfig<br>3: software.getUpdatePolicy<br>4: software.setUpdatePolicy<br>5: software.resetUpdatePolicy |
@@ -2854,6 +2854,7 @@ Type: `InputCloseStreamResult`
 - [license.resolveCredential](#licenseresolvecredential)
 - [license.applyTrial](#licenseapplytrial)
 - [license.getCurrentPlan](#licensegetcurrentplan)
+- [license.requestTrialExpiryReminder](#licenserequesttrialexpiryreminder)
 
 ---
 
@@ -3092,6 +3093,36 @@ Type: `GetCurrentPlanResult`
 | expiresAt | String \| null | 0x05 | RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE, distinguished by planKind. | maxLength=32, nullable | N/A |
 | trialClaimed | Boolean | 0x06 | Whether the device has ever received a trial, including expired and revoked trials. | None | N/A |
 | evaluatedAt | String | 0x07 | RFC 3339 UTC second-precision server evaluation timestamp. | maxLength=32 | N/A |
+
+---
+
+### license.requestTrialExpiryReminder
+
+On explicit user action, request an email reminder for all active administrators with valid email addresses in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. The cloud requires an active trial with more than zero and at most 7 days remaining by server time. Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period. ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
+
+- Method ID: `0x1908`
+- Domain: `license`
+- bitOffset: `7`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `license.planSelfService`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `INVALID_ARGUMENT`, `BUSY`, `INTERNAL_ERROR`, `SEC_AUTH_REQUIRED`, `LICENSE_IDENTITY_INVALID`, `LICENSE_DEVICE_NOT_FOUND`, `LICENSE_DEVICE_NOT_BOUND`, `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE`, `LICENSE_ADMIN_EMAIL_UNAVAILABLE`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `RequestTrialExpiryReminderResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| outcome | Enum | 0x01 | - | enum=ACCEPTED/ALREADY_REQUESTED | N/A |
 
 ---
 
@@ -8536,9 +8567,11 @@ Bounded runtime statistics for a video stream.
 | 0x7002 | LICENSE_DEVICE_NOT_FOUND | vendor | error | No | draft | License subject not found for the given deviceId. Used by the license business domain. |
 | 0x7003 | LICENSE_CREDENTIAL_STALE | vendor | error | No | draft | Rejection reason reported by the device in the license.deliverCredential result or the corresponding license.reportReceipt request when the credential version is below the device high-water mark or signature verification fails. A valid credential of the same version may be installed again. Used by the license business domain. |
 | 0x7004 | LICENSE_DEVICE_DISABLED | vendor | warning | Yes | deprecated | Historical recoverable device disablement reported by the platform. Retained for compatibility; new license implementations do not send this code. Used by the license business domain. |
-| 0x7005 | LICENSE_DEVICE_NOT_BOUND | vendor | error | No | draft | The platform rejected license.applyTrial because the device is not bound to any workspace. Does not consume trial eligibility. Used by the license business domain. |
+| 0x7005 | LICENSE_DEVICE_NOT_BOUND | vendor | error | No | draft | The platform rejected license.applyTrial or license.requestTrialExpiryReminder because the device is not bound to any workspace. Does not consume trial eligibility. |
 | 0x7006 | LICENSE_TRIAL_ALREADY_USED | vendor | error | No | draft | The platform rejected license.applyTrial because the device's lifetime trial has expired or been revoked. Used by the license business domain. |
 | 0x7007 | LICENSE_PLAN_UNAVAILABLE | vendor | error | No | draft | The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a retired catalog item. Does not consume trial eligibility. Used by the license business domain. |
+| 0x7008 | LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE | vendor | error | No | draft | The device has no active trial expiring within the next 7 days. |
+| 0x7009 | LICENSE_ADMIN_EMAIL_UNAVAILABLE | vendor | error | No | draft | No active administrator of the device's current workspace has a usable email address for the trial expiry reminder. |
 | 0x7F01 | LEGACY_CMD_UNMAPPED | legacy | error | No | stable | Legacy CmdValue is not mapped to an AXTP method. |
 | 0x7F02 | LEGACY_STATUS_UNMAPPED | legacy | error | No | stable | Legacy status is not mapped to an AXTP ErrorCode. |
 | 0x7F03 | LEGACY_PAYLOAD_INVALID | legacy | error | No | stable | Legacy payload is invalid. |
