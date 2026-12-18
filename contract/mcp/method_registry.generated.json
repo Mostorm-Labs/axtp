@@ -269,6 +269,118 @@
       "idHex": "0x0304"
     },
     {
+      "id": 773,
+      "bitOffset": 4,
+      "name": "system.getScriptExecutionCapabilities",
+      "domain": "system",
+      "status": "draft",
+      "description": "Read local policy and limits without side effects, including enabled=false when disabled. Refresh before initial dispatch and before new work after reconnect. Existing tasks can be queried directly.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "GetScriptExecutionCapabilitiesParams",
+      "responseSchema": "GetScriptExecutionCapabilitiesResult",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "system.scriptExecution"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "PERMISSION_DENIED"
+      ],
+      "idHex": "0x0305"
+    },
+    {
+      "id": 774,
+      "bitOffset": 5,
+      "name": "system.createScriptExecution",
+      "domain": "system",
+      "status": "draft",
+      "description": "Accept asynchronously without a device queue. Check current authorization and original task scope before returning an existing snapshot. While a record exists, identical decoded interpreter and script return its current snapshot even when busy or disabled. Conflicting content is INVALID_ARGUMENT. For new work, reject disabled policy or unsupported interpreter with NOT_SUPPORTED, oversize input with CAPABILITY_LIMIT_EXCEEDED, and occupied slot, unconfirmed cleanup or full cache with BUSY. Atomically deduplicate, reserve the single slot and result space and register before launch. Freeze scope, interpreter, restricted identity and limits. Only the dispatcher that durably changed pending to acceptance unknown may send once. Never automatically replay an uncertain create, including after restart. Query the same executionId instead. Requeue only on a matching BUSY with no earlier uncertain send, no known acceptance and a valid uncanceled task.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CreateScriptExecutionParams",
+      "responseSchema": "ScriptExecutionSnapshot",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "system.scriptExecution"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "PERMISSION_DENIED",
+        "INVALID_ARGUMENT",
+        "CAPABILITY_LIMIT_EXCEEDED",
+        "BUSY"
+      ],
+      "idHex": "0x0306"
+    },
+    {
+      "id": 775,
+      "bitOffset": 6,
+      "name": "system.getScriptExecution",
+      "domain": "system",
+      "status": "draft",
+      "description": "Poll by original executionId without extending retention. Return a snapshot during execution and include both streams and truncation atomically at completion. NOT_FOUND cannot prove non-execution. For uncertain acceptance retry reads within a bounded window from dispatch registration, unchanged by restart or reconnect. Preserve known terminal state and report unknown outcome if unresolved. Never regress state or merge conflicting terminal results.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "ScriptExecutionRef",
+      "responseSchema": "ScriptExecutionResult",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "system.scriptExecution"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "PERMISSION_DENIED",
+        "INVALID_ARGUMENT",
+        "NOT_FOUND"
+      ],
+      "idHex": "0x0307"
+    },
+    {
+      "id": 776,
+      "bitOffset": 7,
+      "name": "system.cancelScriptExecution",
+      "domain": "system",
+      "status": "draft",
+      "description": "Register cancellation and stop asynchronously. Prevent launch if still possible. Return current snapshot on repeated cancellation and preserve terminal results. First established cause wins. Return INVALID_STATE if timeout or launch failure already initiated cleanup and no terminal state is available. NOT_FOUND does not confirm cancellation. Poll to confirm. A pending task withdrawn before dispatch registration is canceled locally.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "ScriptExecutionRef",
+      "responseSchema": "ScriptExecutionSnapshot",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "system.scriptExecution"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "PERMISSION_DENIED",
+        "INVALID_ARGUMENT",
+        "NOT_FOUND",
+        "INVALID_STATE"
+      ],
+      "idHex": "0x0308"
+    },
+    {
       "id": 1025,
       "bitOffset": 0,
       "name": "firmware.getUpdateCapabilities",

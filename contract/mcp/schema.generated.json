@@ -18429,6 +18429,290 @@
       ]
     },
     {
+      "name": "GetScriptExecutionCapabilitiesParams",
+      "type": "object",
+      "description": "Empty capability query.",
+      "fields": []
+    },
+    {
+      "name": "GetScriptExecutionCapabilitiesResult",
+      "type": "object",
+      "description": "Current local script policy and limits.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "capability",
+          "type": "ScriptExecutionCapability",
+          "required": true,
+          "deprecated": false,
+          "description": "Device capability descriptor."
+        }
+      ]
+    },
+    {
+      "name": "CreateScriptExecutionParams",
+      "type": "object",
+      "description": "One inline script for one target device.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "executionId",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential."
+        },
+        {
+          "id": 2,
+          "name": "interpreter",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "shell",
+            "powershell"
+          ],
+          "description": "Select a locally supported interpreter. Never fall back to another interpreter."
+        },
+        {
+          "id": 3,
+          "name": "script",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "description": "Nonempty UTF-8 text within maxScriptBytes, without NUL or leading BOM. Preserve whitespace, line endings and Unicode exactly. Never log script text."
+        }
+      ]
+    },
+    {
+      "name": "ScriptExecutionRef",
+      "type": "object",
+      "description": "Reference for authorized query and cancellation.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "executionId",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential."
+        }
+      ]
+    },
+    {
+      "name": "ScriptExecutionSnapshot",
+      "type": "object",
+      "description": "Acceptance or cancellation snapshot without output. A terminal snapshot may be returned immediately. Read output with system.getScriptExecution.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "executionId",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential."
+        },
+        {
+          "id": 2,
+          "name": "state",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "timedOut",
+            "canceled"
+          ],
+          "description": "Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut."
+        },
+        {
+          "id": 3,
+          "name": "cancelRequested",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "default": false,
+          "description": "True once cancellation is accepted, including canceled. Remains true for the record lifetime."
+        },
+        {
+          "id": 4,
+          "name": "exitCode",
+          "type": "int64",
+          "required": false,
+          "deprecated": false,
+          "description": "Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise."
+        },
+        {
+          "id": 5,
+          "name": "reason",
+          "type": "enum",
+          "required": false,
+          "deprecated": false,
+          "enum": [
+            "launchFailed",
+            "launchUnconfirmed",
+            "nonZeroExit",
+            "executionError",
+            "stopUnconfirmed"
+          ],
+          "description": "Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit."
+        }
+      ]
+    },
+    {
+      "name": "ScriptExecutionResult",
+      "type": "object",
+      "description": "Flat snapshot and terminal output. Omit all output fields while running. Freeze all three at completion. Drain both streams even after truncation, replace invalid sequences with U+FFFD and retain complete UTF-8 prefixes. Display only as plain text and do not log output.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "executionId",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential."
+        },
+        {
+          "id": 2,
+          "name": "state",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "timedOut",
+            "canceled"
+          ],
+          "description": "Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut."
+        },
+        {
+          "id": 3,
+          "name": "cancelRequested",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "default": false,
+          "description": "True once cancellation is accepted, including canceled. Remains true for the record lifetime."
+        },
+        {
+          "id": 4,
+          "name": "exitCode",
+          "type": "int64",
+          "required": false,
+          "deprecated": false,
+          "description": "Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise."
+        },
+        {
+          "id": 5,
+          "name": "reason",
+          "type": "enum",
+          "required": false,
+          "deprecated": false,
+          "enum": [
+            "launchFailed",
+            "launchUnconfirmed",
+            "nonZeroExit",
+            "executionError",
+            "stopUnconfirmed"
+          ],
+          "description": "Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit."
+        },
+        {
+          "id": 6,
+          "name": "stdout",
+          "type": "string",
+          "required": false,
+          "deprecated": false,
+          "description": "Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity."
+        },
+        {
+          "id": 7,
+          "name": "stderr",
+          "type": "string",
+          "required": false,
+          "deprecated": false,
+          "description": "Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity."
+        },
+        {
+          "id": 8,
+          "name": "truncated",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "description": "Required at completion. True if either stream lost content due to its limit."
+        }
+      ]
+    },
+    {
+      "name": "ScriptExecutionCapability",
+      "type": "object",
+      "description": "Local policy for a single concurrent execution. Account for worst-case JSON escaping and full envelopes when advertising limits. Do not enable if minimum requests and required responses cannot fit.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "enabled",
+          "type": "bool",
+          "required": true,
+          "deprecated": false,
+          "description": "Local enablement, off by default. Busy does not change this flag. Disabling rejects new work but preserves authorized reads and cancellation and existing execution policy."
+        },
+        {
+          "id": 2,
+          "name": "interpreters",
+          "type": "array",
+          "required": true,
+          "deprecated": false,
+          "array": {
+            "itemType": "string"
+          },
+          "description": "Distinct supported values from the interpreter enum in CreateScriptExecutionParams (shell, powershell). At least one when enabled. Each maps to one local interpreter."
+        },
+        {
+          "id": 3,
+          "name": "maxScriptBytes",
+          "type": "uint32",
+          "required": true,
+          "deprecated": false,
+          "min": 1,
+          "description": "Maximum decoded script size in UTF-8 bytes."
+        },
+        {
+          "id": 4,
+          "name": "maxOutputBytes",
+          "type": "uint32",
+          "required": true,
+          "deprecated": false,
+          "description": "Combined UTF-8 output limit in bytes. Zero suppresses both streams."
+        },
+        {
+          "id": 5,
+          "name": "executionTimeLimitMs",
+          "type": "uint32",
+          "required": true,
+          "deprecated": false,
+          "min": 1,
+          "description": "Monotonic runtime limit in milliseconds from actual interpreter start. Initiate stop at expiry regardless of launch confirmation or connection."
+        },
+        {
+          "id": 6,
+          "name": "resultRetentionMs",
+          "type": "uint32",
+          "required": true,
+          "deprecated": false,
+          "min": 1,
+          "description": "Minimum terminal snapshot and output retention in milliseconds from completion during normal operation. Reads and duplicates do not extend it."
+        }
+      ]
+    },
+    {
       "name": "VideoGetStreamCapabilitiesParams",
       "type": "object",
       "description": "Selector for video stream capability.",

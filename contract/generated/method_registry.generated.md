@@ -11,6 +11,10 @@
 | `0x0302` | `system.setRebootSchedule` | system | draft | SystemSetRebootScheduleParams | SystemRebootScheduleResult | - |
 | `0x0303` | `system.getShutdownSchedule` | system | draft | SystemGetShutdownScheduleParams | SystemShutdownScheduleResult | - |
 | `0x0304` | `system.setShutdownSchedule` | system | draft | SystemSetShutdownScheduleParams | SystemShutdownScheduleResult | - |
+| `0x0305` | `system.getScriptExecutionCapabilities` | system | draft | GetScriptExecutionCapabilitiesParams | GetScriptExecutionCapabilitiesResult | - |
+| `0x0306` | `system.createScriptExecution` | system | draft | CreateScriptExecutionParams | ScriptExecutionSnapshot | - |
+| `0x0307` | `system.getScriptExecution` | system | draft | ScriptExecutionRef | ScriptExecutionResult | - |
+| `0x0308` | `system.cancelScriptExecution` | system | draft | ScriptExecutionRef | ScriptExecutionSnapshot | - |
 | `0x0401` | `firmware.getUpdateCapabilities` | firmware | draft | Empty | FirmwareUpdateCapabilities | - |
 | `0x0402` | `firmware.beginUpdate` | firmware | draft | BeginUpdateParams | BeginUpdateResult | - |
 | `0x0408` | `firmware.getUpdateState` | firmware | draft | GetUpdateStateParams | FirmwareUpdateState | - |

@@ -55,7 +55,7 @@
 | software | 6 | 2 |
 | sport | 7 | 2 |
 | stream | 8 | 4 |
-| system | 4 | 1 |
+| system | 8 | 1 |
 | video | 6 | 3 |
 
 ## Overview
@@ -206,6 +206,7 @@ Generated capabilities are the feature-level switches that runtimes and devices 
 | 0x0101 | device.info | device | draft | object | DeviceInfoCapability | Device supports read-only device information discovery. |
 | 0x0102 | device.enrollment | device | draft | object | DeviceEnrollmentCapability | Device supports pairing-code-based enrollment into backend management, enrollment state query and change, device-initiated unenroll, and enrollment state change notifications. |
 | 0x0301 | system.lifecycle | system | draft | object | SystemLifecycleCapability | Device supports timed reboot and shutdown schedule query, full-replacement set, and schedule change notification. |
+| 0x0302 | system.scriptExecution | system | draft | object | ScriptExecutionCapability | All four methods require an authenticated, encrypted, authorized AXTP-WS-CLOUD-REVERSE management session in APP_READY. Verify target, current permissions and original task scope on each operation, including duplicate creates and after rebinding. Deny unauthorized access without disclosing task data. Require local opt-in, restricted execution identity and CPU, memory, process count, runtime and output limits. Never launch if controls cannot be established or substitute a privileged identity. Install independent timeout protection before launch. On startup confirmation timeout initiate cleanup immediately. Keep the slot occupied until all task processes have stopped. Disconnect does not stop tasks. Never resume execution after restart. Deduplication lasts only while records exist. Restart can lose results. Require explicit administrator confirmation of duplicate side effects before manually rerunning with a new ID. No rollback guarantee, events or STREAM. |
 | 0x0401 | firmware.update | firmware | draft | object | FirmwareUpdateCapabilities | Device supports P0 STREAM-based firmware update sessions. |
 | 0x0501 | stream.flowControl | stream | draft | object | StreamFlowControlCapabilities | Device supports common STREAM runtime flow control, statistics, abort, and clock-report diagnostics. |
 | 0x0801 | video.stream | video | draft | object | VideoStreamCapabilities | Device supports real-time video STREAM setup, close, state, source state, key frame requests, and stats events. |
@@ -339,7 +340,7 @@ The generated registry groups methods by domain. Each method keeps a stable `bit
 | software | 0: software.getConfig<br>1: software.setConfig<br>2: software.resetConfig<br>3: software.getUpdatePolicy<br>4: software.setUpdatePolicy<br>5: software.resetUpdatePolicy |
 | sport | 0: sport.getEventDetectionCapabilities<br>1: sport.getEventDetectionConfig<br>2: sport.setEventDetectionConfig<br>3: sport.getGoalShotWatermarkConfig<br>4: sport.setGoalShotWatermarkConfig<br>5: sport.getEventClipConfig<br>6: sport.setEventClipConfig |
 | stream | 0: stream.getCapabilities<br>1: stream.getState<br>2: stream.getStats<br>3: stream.ack<br>4: stream.windowUpdate<br>5: stream.pause<br>6: stream.resume<br>7: stream.abort |
-| system | 0: system.getRebootSchedule<br>1: system.setRebootSchedule<br>2: system.getShutdownSchedule<br>3: system.setShutdownSchedule |
+| system | 0: system.getRebootSchedule<br>1: system.setRebootSchedule<br>2: system.getShutdownSchedule<br>3: system.setShutdownSchedule<br>4: system.getScriptExecutionCapabilities<br>5: system.createScriptExecution<br>6: system.getScriptExecution<br>7: system.cancelScriptExecution |
 | video | 1: video.openStream<br>2: video.closeStream<br>3: video.getStreamState<br>0: video.getStreamCapabilities<br>4: video.getStreamSourceState<br>5: video.requestKeyFrame |
 
 # Methods
@@ -4747,6 +4748,10 @@ Type: `StreamActionResult`
 - [system.setRebootSchedule](#systemsetrebootschedule)
 - [system.getShutdownSchedule](#systemgetshutdownschedule)
 - [system.setShutdownSchedule](#systemsetshutdownschedule)
+- [system.getScriptExecutionCapabilities](#systemgetscriptexecutioncapabilities)
+- [system.createScriptExecution](#systemcreatescriptexecution)
+- [system.getScriptExecution](#systemgetscriptexecution)
+- [system.cancelScriptExecution](#systemcancelscriptexecution)
 
 ---
 
@@ -4871,6 +4876,149 @@ Type: `SystemShutdownScheduleResult`
 | Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
 | ---- | :---: | :---: | ---- | :---: | ---- |
 | schedule | SystemSchedule | 0x01 | The stored shutdown schedule (factory default when nothing has been configured). | None | N/A |
+
+---
+
+### system.getScriptExecutionCapabilities
+
+Read local policy and limits without side effects, including enabled=false when disabled. Refresh before initial dispatch and before new work after reconnect. Existing tasks can be queried directly.
+
+- Method ID: `0x0305`
+- Domain: `system`
+- bitOffset: `4`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`
+
+#### Request Fields
+
+Type: `Empty`
+
+No fields.
+
+#### Response Fields
+
+Type: `GetScriptExecutionCapabilitiesResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| capability | ScriptExecutionCapability | 0x01 | Device capability descriptor. | None | N/A |
+
+---
+
+### system.createScriptExecution
+
+Accept asynchronously without a device queue. Check current authorization and original task scope before returning an existing snapshot. While a record exists, identical decoded interpreter and script return its current snapshot even when busy or disabled. Conflicting content is INVALID_ARGUMENT. For new work, reject disabled policy or unsupported interpreter with NOT_SUPPORTED, oversize input with CAPABILITY_LIMIT_EXCEEDED, and occupied slot, unconfirmed cleanup or full cache with BUSY. Atomically deduplicate, reserve the single slot and result space and register before launch. Freeze scope, interpreter, restricted identity and limits. Only the dispatcher that durably changed pending to acceptance unknown may send once. Never automatically replay an uncertain create, including after restart. Query the same executionId instead. Requeue only on a matching BUSY with no earlier uncertain send, no known acceptance and a valid uncanceled task.
+
+- Method ID: `0x0306`
+- Domain: `system`
+- bitOffset: `5`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `CAPABILITY_LIMIT_EXCEEDED`, `BUSY`
+
+#### Request Fields
+
+Type: `CreateScriptExecutionParams`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| interpreter | Enum | 0x02 | Select a locally supported interpreter. Never fall back to another interpreter. | enum=shell/powershell | N/A |
+| script | String | 0x03 | Nonempty UTF-8 text within maxScriptBytes, without NUL or leading BOM. Preserve whitespace, line endings and Unicode exactly. Never log script text. | None | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
+
+---
+
+### system.getScriptExecution
+
+Poll by original executionId without extending retention. Return a snapshot during execution and include both streams and truncation atomically at completion. NOT_FOUND cannot prove non-execution. For uncertain acceptance retry reads within a bounded window from dispatch registration, unchanged by restart or reconnect. Preserve known terminal state and report unknown outcome if unresolved. Never regress state or merge conflicting terminal results.
+
+- Method ID: `0x0307`
+- Domain: `system`
+- bitOffset: `6`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `NOT_FOUND`
+
+#### Request Fields
+
+Type: `ScriptExecutionRef`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionResult`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
+| ?stdout | String | 0x06 | Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity. | None | Omit if not used. |
+| ?stderr | String | 0x07 | Required at completion, empty if absent. At most floor(maxOutputBytes / 2) UTF-8 bytes without borrowing unused capacity. | None | Omit if not used. |
+| ?truncated | Boolean | 0x08 | Required at completion. True if either stream lost content due to its limit. | None | Omit if not used. |
+
+---
+
+### system.cancelScriptExecution
+
+Register cancellation and stop asynchronously. Prevent launch if still possible. Return current snapshot on repeated cancellation and preserve terminal results. First established cause wins. Return INVALID_STATE if timeout or launch failure already initiated cleanup and no terminal state is available. NOT_FOUND does not confirm cancellation. Poll to confirm. A pending task withdrawn before dispatch registration is canceled locally.
+
+- Method ID: `0x0308`
+- Domain: `system`
+- bitOffset: `7`
+- Status: `draft`
+- Added in v1.0.0
+- Encodings: `json`
+- Required Capabilities: `system.scriptExecution`
+- Possible Events: `None`
+- Possible Errors: `SUCCESS`, `NOT_SUPPORTED`, `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `NOT_FOUND`, `INVALID_STATE`
+
+#### Request Fields
+
+Type: `ScriptExecutionRef`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+
+#### Response Fields
+
+Type: `ScriptExecutionSnapshot`
+
+| Name | Type | Field ID | Description | Value Restrictions | ?Default Behavior |
+| ---- | :---: | :---: | ---- | :---: | ---- |
+| executionId | String | 0x01 | Globally unique platform task ID matching ^[A-Za-z0-9_-]{1,64}$, never reused. Independent of RPC id and not an authorization credential. | maxLength=64 | N/A |
+| state | Enum | 0x02 | Running includes startup and pending cleanup. All other states are final and require no possible future launch and confirmed exit of the interpreter and all descendants. First established cause wins. Cancellation accepted before timeout yields canceled. Timeout first yields timedOut. | enum=running/succeeded/failed/timedOut/canceled | N/A |
+| ?cancelRequested | Boolean | 0x03 | True once cancellation is accepted, including canceled. Remains true for the record lifetime. | None | Default: false |
+| ?exitCode | Int64 | 0x04 | Required zero for succeeded and nonzero for failed with nonZeroExit. Omit otherwise. | None | Omit if not used. |
+| ?reason | Enum | 0x05 | Required for failed. Use launchFailed for confirmed non-start, launchUnconfirmed for startup confirmation timeout, nonZeroExit for nonzero natural exit and executionError for execution errors or missing exit code. While running only report stopUnconfirmed after the local stop confirmation deadline. Otherwise omit. | enum=launchFailed/launchUnconfirmed/nonZeroExit/executionError/stopUnconfirmed | Omit if not used. |
 
 ---
 
