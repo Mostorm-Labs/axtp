@@ -5,19 +5,19 @@
 > Source inputs: 用户需求「平台管理员可以在后台直接下发任意脚本（shell、powershell）到设备上执行，异步执行脚本」；无 UI 原型、无 PRD、无 legacy 命令
 > Protocol lifecycle: Stage 10 `plan-protocol-flow`
 
-本流程说明平台和设备的分工。四个业务方法均为 [system.scriptExecution 草案](../protocol/system/system.scriptExecution.md)候选，尚未采纳。正式合同以 Registry 和生成产物为准。
+本流程说明平台和设备的分工。四个业务方法均已采纳并生成，见[协议参考](../../contract/generated/protocol.md#systemgetscriptexecutioncapabilities)。
 
 ## 0. 速读结论
 
 | 项目 | 内容 |
 |---|---|
 | Flow 目标 | 管理员向单台设备提交脚本，平台轮询任务，终态响应同时返回输出。 |
-| 当前协议覆盖 | partial。云反连、RPC 请求与响应、通用错误码已有生成合同。 |
-| 涉及 domain.feature | `system.scriptExecution`（draft），复用现有草案。 |
+| 当前协议覆盖 | complete。云反连、四个业务方法和通用错误码均已生成。 |
+| 涉及 domain.feature | `system.scriptExecution`（generated），Registry 条目状态为 `draft`。 |
 | 首版范围 | 平台排队，设备一次执行一个任务。四个方法、五个设备状态、六个能力字段。无事件、无 STREAM。 |
-| 缺口 | 四个方法尚未采纳。安全规范已逐项核查，正式评审结论待确认，目标产品尚待上线验收。 |
+| 验收状态 | 安全规范已通过评审，目标产品尚待上线验收。 |
 | Legacy | [已有证据](../legacy-migration/evidence/NearHub-Launcher设备管理命令.md)中未发现脚本执行指令。 |
-| 下一步 | 按 §10 确认安全规范评审结论，产品上线前另做实机验收。 |
+| 下一步 | 按 §10 完成上线前实机验收。 |
 
 ## 1. Story Summary
 
@@ -62,10 +62,10 @@
 | Need | Coverage state | AXTP protocol | Evidence | Next action |
 |---|---|---|---|---|
 | 平台到设备通道 | generated | `AXTP-WS-CLOUD-REVERSE` | `contract/generated/protocol.md:132`、`:147-184` | implement |
-| 脚本执行能力声明 | draft | capability `system.scriptExecution`、`system.getScriptExecutionCapabilities` | §8.2 | 评审草案 |
-| 创建执行（异步受理） | draft | `system.createScriptExecution` | §8.2 | 评审草案 |
-| 轮询状态与读取输出 | draft | `system.getScriptExecution` | §8.2 | 验证运行中及终态响应 |
-| 取消 | draft | `system.cancelScriptExecution` | §8.2 | 评审草案 |
+| 脚本执行能力声明 | generated | capability `system.scriptExecution`、`system.getScriptExecutionCapabilities` | §8.2 | 联调验证 |
+| 创建执行（异步受理） | generated | `system.createScriptExecution` | §8.2 | 联调验证 |
+| 轮询状态与读取输出 | generated | `system.getScriptExecution` | §8.2 | 验证运行中及终态响应 |
+| 取消 | generated | `system.cancelScriptExecution` | §8.2 | 联调验证 |
 | 平台调度与审计 | non-protocol | 离线排队、忙时等待、过期、撤销、历史记录 | §6 | 平台实现 |
 | 界面展示 | local-only | 展示截断、未知及取消待确认等提示 | §7 | 后台实现 |
 
@@ -123,10 +123,10 @@ sequenceDiagram
 |---|---|---|---|---|---|---|---|
 | 1 | 平台 | 管理员提交 | 本地登记 | 设备、executionId | 待下发 | non-protocol | 无权拒绝，离线等待，过期或撤销不发送。 |
 | 2 | 设备、平台 | 建立可信会话 | Hello / Identify / Identified | 会话身份 | APP_READY | generated | 无法核实目标设备或管理端时禁止下发。 |
-| 3 | 平台 | 首次下发前，重连后下发新任务前 | `system.getScriptExecutionCapabilities` | capability | 校验开关、解释器和字节限制 | draft | 禁用、方法不存在或不支持时说明原因。 |
-| 4 | 平台 | 复核权限且成功保存下发登记 | `system.createScriptExecution` | executionId、interpreter、script | 当前快照，可能已到终态 | draft | 仅本次明确 BUSY、无更早未确认发送、任务有效且未取消时重新排队。无响应转步骤 5。 |
-| 5 | 平台 | 已受理或受理未知，核实原设备和授权范围 | `system.getScriptExecution` | executionId | 运行中继续轮询，终态连同输出一起返回 | draft | NOT_FOUND 按 §7 处理。创建或取消已返回终态时也要查询输出。 |
-| 6 | 平台 | 已确认运行且管理员有权取消 | `system.cancelScriptExecution` | executionId | 接受取消后 cancelRequested 为 true，回到步骤 5 | draft | INVALID_STATE 时继续查询，NOT_FOUND 不能证明已取消。 |
+| 3 | 平台 | 首次下发前，重连后下发新任务前 | `system.getScriptExecutionCapabilities` | capability | 校验开关、解释器和字节限制 | generated | 禁用、方法不存在或不支持时说明原因。 |
+| 4 | 平台 | 复核权限且成功保存下发登记 | `system.createScriptExecution` | executionId、interpreter、script | 当前快照，可能已到终态 | generated | 仅本次明确 BUSY、无更早未确认发送、任务有效且未取消时重新排队。无响应转步骤 5。 |
+| 5 | 平台 | 已受理或受理未知，核实原设备和授权范围 | `system.getScriptExecution` | executionId | 运行中继续轮询，终态连同输出一起返回 | generated | NOT_FOUND 按 §7 处理。创建或取消已返回终态时也要查询输出。 |
+| 6 | 平台 | 已确认运行且管理员有权取消 | `system.cancelScriptExecution` | executionId | 接受取消后 cancelRequested 为 true，回到步骤 5 | generated | INVALID_STATE 时继续查询，NOT_FOUND 不能证明已取消。 |
 | 7 | 后台 | 收到终态结果 | 保存并展示 | state、reason、exitCode、stdout、stderr、truncated | 结束轮询 | local-only | 输出按普通文本展示，截断时提示。 |
 
 ## 7. State Changes And Events
@@ -153,42 +153,42 @@ sequenceDiagram
 - [云反连与 JSON RPC](../../contract/generated/protocol.md)提供握手、请求和响应。握手实现差异沿用[授权流程 OQ-1](license-entitlement-lifecycle.md)跟踪。
 - [通用错误码](../../contract/registry/error/error_code.yaml)覆盖方法不存在、不支持、权限不足、参数非法、容量超限、忙、状态不允许和查无记录。脚本失败或超时通过任务终态表达。
 
-### 8.2 Draft Or Missing Protocol Gaps
+### 8.2 Generated Script Execution Methods
 
-四个方法见[草案 §3](../protocol/system/system.scriptExecution.md#3-方法-methods)。[能力 §5](../protocol/system/system.scriptExecution.md#5-能力-capability)仅暴露 `enabled`、`interpreters`、`maxScriptBytes`、`maxOutputBytes`、`executionTimeLimitMs` 和 `resultRetentionMs`。运行时限从实际启动计时，保留期从终态计时。
+四个方法见[提案 §3](../protocol/system/system.scriptExecution.md#3-方法-methods)。[能力 §5](../protocol/system/system.scriptExecution.md#5-能力-capability)仅暴露 `enabled`、`interpreters`、`maxScriptBytes`、`maxOutputBytes`、`executionTimeLimitMs` 和 `resultRetentionMs`。运行时限从实际启动计时，保留期从终态计时。
 
-[快照与查询结果 §6](../protocol/system/system.scriptExecution.md#6-共享-schema-与状态规则)规定运行中省略输出，终态在快照同层返回两路文本和一个截断标志。首版无需额外接口。如验证发现业务语义缺口，用 `draft-business-protocol` 修订现有草案。
+[快照与查询结果 §6](../protocol/system/system.scriptExecution.md#6-共享-schema-与状态规则)规定运行中省略输出，终态在快照同层返回两路文本和一个截断标志。首版无需额外接口。已采纳语义变更使用 `amend-adopted-protocol`。
 
 ## 9. Test / Conformance Notes
 
 | Given | When | Then | 依据 |
 |---|---|---|---|
 | 设备离线 | 上线前任务过期、撤销、权限撤回或归属变化 | 不发创建请求。 | §6 步骤 1–4 |
-| 设备关闭或会话无权 | 尝试创建 | 关闭时能力显示 `enabled=false`，无权不泄露记录。 | 草案 §2 |
-| 设备已有运行记录 | 在原授权范围内分别提交同 ID 同参数、同 ID 不同参数、不同 ID | 依次返回已有快照、INVALID_ARGUMENT、BUSY。 | 草案 §3.2 |
-| 权限撤销后旧会话仍连接 | 使用原权限请求创建、查询或取消 | 拒绝访问，不返回旧任务输出。 | 草案 §2.1 |
-| 设备已受理但无法使用受限身份启动 | 尝试启动 | 禁止改用服务身份执行，确认未启动且无残留后报告 launchFailed。 | 草案 §6.4 |
-| 已查询到运行或终态 | 收到早先的 BUSY | 不重新排队，不覆盖已确认状态。 | 草案 §6.4 |
-| 两个调度者与撤销竞争 | 分别模拟撤销先成功、下发登记先成功、保存失败 | 分别为零次发送、最多一次发送、零次发送。 | 草案 §6.4 |
-| 平台已保存受理未知 | 分别在发送前、发送后未收到响应时重启 | 重启后只查询，不补发，不重置窗口。窗口结束仍未知时转人工。 | 草案 §6.4 |
-| 设备换绑且旧记录仍存在 | 新管理方用旧 ID 查询、取消、重复创建或查看平台历史 | 平台拒绝越权操作。若请求到达设备，设备拒绝访问，不泄露结果、不改变旧任务。 | 草案 §2.1 |
-| 创建响应丢失 | 首次查询早于登记，随后重连 | 按原 ID 查询，平台、SDK 和网关都不重放。 | 草案 §6.4 |
-| 脚本快速完成或运行中 | 查询任务 | 运行中无输出，终态一次返回输出。退出码丢失时报告执行异常。 | 草案 §6.2–6.4 |
-| 两路输出含多字节字符和转义符 | 一路超限或预算为零 | 各取总预算一半向下取整，不借用额度。保留完整字符，任一路丢弃内容即标记截断，完整响应不超限。 | 草案 §5–6 |
-| 取消和超时竞争 | 解释器已退出，子进程仍在 | 保持 running，拒绝新任务。清理确认后按最先确定的原因结束。 | 草案 §6.4 |
-| 受理未知且要求取消 | 对账窗口结束仍查不到 | 显示结果未知、取消未确认，不自动补发取消。 | 草案 §6.4 |
-| 设备或服务重启 | 查询原 ID 并提交新任务 | 不恢复执行。旧记录缺失按 §7 处理，旧进程清理未确认时返回 BUSY。 | 草案 §6.4 |
+| 设备关闭或会话无权 | 尝试创建 | 关闭时能力显示 `enabled=false`，无权不泄露记录。 | 提案 §2 |
+| 设备已有运行记录 | 在原授权范围内分别提交同 ID 同参数、同 ID 不同参数、不同 ID | 依次返回已有快照、INVALID_ARGUMENT、BUSY。 | 提案 §3.2 |
+| 权限撤销后旧会话仍连接 | 使用原权限请求创建、查询或取消 | 拒绝访问，不返回旧任务输出。 | 提案 §2.1 |
+| 设备已受理但无法使用受限身份启动 | 尝试启动 | 禁止改用服务身份执行，确认未启动且无残留后报告 launchFailed。 | 提案 §6.4 |
+| 已查询到运行或终态 | 收到早先的 BUSY | 不重新排队，不覆盖已确认状态。 | 提案 §6.4 |
+| 两个调度者与撤销竞争 | 分别模拟撤销先成功、下发登记先成功、保存失败 | 分别为零次发送、最多一次发送、零次发送。 | 提案 §6.4 |
+| 平台已保存受理未知 | 分别在发送前、发送后未收到响应时重启 | 重启后只查询，不补发，不重置窗口。窗口结束仍未知时转人工。 | 提案 §6.4 |
+| 设备换绑且旧记录仍存在 | 新管理方用旧 ID 查询、取消、重复创建或查看平台历史 | 平台拒绝越权操作。若请求到达设备，设备拒绝访问，不泄露结果、不改变旧任务。 | 提案 §2.1 |
+| 创建响应丢失 | 首次查询早于登记，随后重连 | 按原 ID 查询，平台、SDK 和网关都不重放。 | 提案 §6.4 |
+| 脚本快速完成或运行中 | 查询任务 | 运行中无输出，终态一次返回输出。退出码丢失时报告执行异常。 | 提案 §6.2–6.4 |
+| 两路输出含多字节字符和转义符 | 一路超限或预算为零 | 各取总预算一半向下取整，不借用额度。保留完整字符，任一路丢弃内容即标记截断，完整响应不超限。 | 提案 §5–6 |
+| 取消和超时竞争 | 解释器已退出，子进程仍在 | 保持 running，拒绝新任务。清理确认后按最先确定的原因结束。 | 提案 §6.4 |
+| 受理未知且要求取消 | 对账窗口结束仍查不到 | 显示结果未知、取消未确认，不自动补发取消。 | 提案 §6.4 |
+| 设备或服务重启 | 查询原 ID 并提交新任务 | 不恢复执行。旧记录缺失按 §7 处理，旧进程清理未确认时返回 BUSY。 | 提案 §6.4 |
 
 ## 10. Acceptance Gates
 
 - **已确认的首版限制**　仅在任务记录存在时去重。记录丢失后，迟到的重复请求可能再次执行，重启后结果可能不可用。管理员须核实未知结果并确认风险才能重新执行。
-- **协议采纳前**　完成[草案 §12](../protocol/system/system.scriptExecution.md#12-待确认问题)的安全规范评审，记录结论后按 `adopt-protocol-draft` 复核资格。
-- **产品上线前**　目标机型须通过 §9 场景、[草案附录 A](../protocol/system/system.scriptExecution.md#附录-a-产品上线验收清单)及安全审计。未通过时不得启用。
+- **协议采纳**　[提案 §12](../protocol/system/system.scriptExecution.md#12-待确认问题) 已记录安全规范评审通过，四个方法已生成。
+- **产品上线前**　目标机型须通过 §9 场景、[提案附录 A](../protocol/system/system.scriptExecution.md#附录-a-产品上线验收清单)及安全审计。未通过时不得启用。
 
 ## 11. Open Questions
 
 | 问题 | 影响 | 负责人 | 状态 | 下一步 |
 |---|---|---|---|---|
-| 安全规范评审结论 | 协议采纳 | 协议、安全 | [REVIEW-BLOCKER] | 确认[五项核查结果](../protocol/system/system.scriptExecution.md#121-安全规范核查记录)，在草案 §12 记录通过或待修结论。 |
+| 安全规范评审结论 | 协议采纳 | 协议、安全 | [REVIEW-OK] | [五项规则](../protocol/system/system.scriptExecution.md#121-安全规范核查记录)已通过评审。 |
 | 目标机型、权限及资源配置是否满足约束 | 产品上线 | 产品、固件、安全 | 待验证 | 按附录 A 验证身份、资源上限、报文大小、时限与进程清理。 |
 | 发送与恢复路径是否符合约束 | 产品上线 | 平台、SDK、网关 | 待验证 | 验证无自动重放、换绑隔离、审计权限及结果丢失提示。 |

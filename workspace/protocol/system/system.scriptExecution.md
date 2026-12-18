@@ -1,7 +1,7 @@
 ---
-status: review-ok
-contract: false
-generated: false
+status: generated
+contract: true
+generated: true
 domain: system
 feature: system.scriptExecution
 registry: ../../../contract/registry/domains/system/domain.yaml
@@ -16,7 +16,7 @@ lastReviewed: 2026-12-18
 |---|---|
 | 这个能力做什么 | 平台管理员向一台目标设备提交 Shell 或 PowerShell 脚本。设备先受理，再异步执行。平台查询状态、退出码和有限长度的输出，也可申请取消。 |
 | 当前状态 | `[REVIEW-OK]` 首版已采纳至 Registry，条目状态为 `draft`。设备单任务执行，平台轮询。 |
-| 是否可直接实现 | 本文是已采纳提案。生成产物尚未刷新，运行时合同以 Registry 和后续生成结果为准。 |
+| 是否可直接实现 | 已生成。实现以 Registry 和[生成协议](../../../contract/generated/protocol.md)为准，产品启用前仍须通过附录 A。 |
 | 主要交互 | 查询能力 → 创建任务 → 轮询 `system.getScriptExecution`，终态响应包含输出。可申请取消。 |
 | 是否使用 STREAM | 否。脚本和有限长度的输出由云反连 JSON RPC 承载。 |
 | Registry readiness | 已写入 `system` 域，编号见 §10。安全规范评审通过，产品上线仍须通过附录 A。 |

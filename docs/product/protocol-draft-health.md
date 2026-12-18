@@ -15,13 +15,13 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 
 | 指标 | 数量 |
 |---|---:|
-| 草案文件 | 124 |
-| 已生成草案文件 | 36 |
-| 已生成 method/event 事实 | 169 |
-| Method 小节 | 463 |
-| 紧凑 method 示例 | 463 |
+| 草案文件 | 125 |
+| 已生成草案文件 | 37 |
+| 已生成 method/event 事实 | 173 |
+| Method 小节 | 467 |
+| 紧凑 method 示例 | 467 |
 | Method 示例缺口 | 0 |
-| JSON 示例 | 1273 |
+| JSON 示例 | 1282 |
 | 无效 JSON 示例 | 0 |
 | 模板化示例提示 | 0 |
 | 模板化开放问题 | 0 |
@@ -58,5 +58,5 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | sport | P2 | 2 | 2 | 9 | 7 | 7/7 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
 | storage | 待排期 | 6 | 0 | 0 | 24 | 24/24 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | stream | P0 data-plane plumbing | 2 | 1 | 12 | 10 | 10/10 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 维护 generated 合同 |
-| system | P1 | 6 | 1 | 5 | 28 | 28/28 | ASK 2 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
+| system | P1 | 7 | 2 | 9 | 32 | 32/32 | ASK 2 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | video | P0 stream | 12 | 1 | 9 | 51 | 51/51 | ASK 8 / DRAFT 14 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
