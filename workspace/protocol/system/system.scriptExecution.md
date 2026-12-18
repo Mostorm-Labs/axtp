@@ -1,10 +1,10 @@
 ---
-status: draft
+status: review-ok
 contract: false
 generated: false
 domain: system
 feature: system.scriptExecution
-registry:
+registry: ../../../contract/registry/domains/system/domain.yaml
 lastReviewed: 2026-12-18
 ---
 
@@ -15,13 +15,13 @@ lastReviewed: 2026-12-18
 | 项目 | 内容 |
 |---|---|
 | 这个能力做什么 | 平台管理员向一台目标设备提交 Shell 或 PowerShell 脚本。设备先受理，再异步执行。平台查询状态、退出码和有限长度的输出，也可申请取消。 |
-| 当前状态 | 修订现有草案 `[REVIEW-DRAFT]`。首版只轮询，设备串行执行，重启后不保证结果可读。尚未采纳。 |
-| 是否可直接实现 | 否。仅有草案，安全评审和采纳尚未完成。 |
+| 当前状态 | `[REVIEW-OK]` 首版已采纳至 Registry，条目状态为 `draft`。设备单任务执行，平台轮询。 |
+| 是否可直接实现 | 本文是已采纳提案。生成产物尚未刷新，运行时合同以 Registry 和后续生成结果为准。 |
 | 主要交互 | 查询能力 → 创建任务 → 轮询 `system.getScriptExecution`，终态响应包含输出。可申请取消。 |
 | 是否使用 STREAM | 否。脚本和有限长度的输出由云反连 JSON RPC 承载。 |
-| Registry readiness | `[REVIEW-BLOCKER]` §12.1 已逐项核查，待协议与安全负责人确认评审结论。方法、能力和字段 ID 均为 `TBD after adoption`。 |
-| Conformance | needed。文档包含候选用例，待采纳后落地。 |
-| 评审边界 | 已接受有限期去重和重启后结果可能丢失。协议采纳前评审安全规则，产品上线前验证实现。 |
+| Registry readiness | 已写入 `system` 域，编号见 §10。安全规范评审通过，产品上线仍须通过附录 A。 |
+| Conformance | needed。§11 为候选测试，尚未形成正式用例。 |
+| 评审边界 | 已接受有限期去重和重启后结果可能丢失。Legacy 映射不在采纳范围内。 |
 
 ## 1. 功能说明
 
@@ -301,7 +301,7 @@ success:
 | 断线 | create 响应丢失 → 重连核实设备 → 按原 ID 查询 | 不补发 create。窗口结束仍查不到时转人工。 |
 | 取消 | cancel → get | 仅收到 `canceled` 才显示已取消。 |
 
-## 8. 错误候选
+## 8. 错误处理
 
 复用[通用错误注册表](../../../contract/registry/error/error_code.yaml)。脚本失败和超时通过成功查询中的任务状态表达。
 
@@ -316,11 +316,22 @@ success:
 
 ## 9. Legacy 映射
 
-现有[迁移证据](../../legacy-migration/evidence/NearHub-Launcher设备管理命令.md)只记录 Restart / UpdateFirmware，检索未发现对应的远程脚本指令。若后续找到确定的旧平台指令，由迁移负责人确认再补 `legacyRefs` `[REVIEW-ASK]`。
+[迁移证据](../../legacy-migration/evidence/NearHub-Launcher设备管理命令.md)未提供远程脚本指令，本次不建立 Legacy 映射。若后续取得具体旧值，另行评审。
 
 ## 10. Registry 与 Conformance
 
-候选归属 `system`，拟由 [system domain Registry](../../../contract/registry/domains/system/domain.yaml) 在采纳后承载。现有云反连 profile 可复用。方法、能力及字段的正式编号由采纳阶段确认，Conformance 目前只有下列草案用例。
+2026-12-18 已采纳至 [system 域 Registry](../../../contract/registry/domains/system/domain.yaml)。复用云反连 JSON RPC 和通用错误码，不新增事件、Profile 或 STREAM。方法与能力的 Registry 状态均为 `draft`。
+
+| 方法 | methodId | bitOffset |
+|---|---|---|
+| `system.getScriptExecutionCapabilities` | `0x0305` | 4 |
+| `system.createScriptExecution` | `0x0306` | 5 |
+| `system.getScriptExecution` | `0x0307` | 6 |
+| `system.cancelScriptExecution` | `0x0308` | 7 |
+
+能力 `system.scriptExecution` 使用 `0x0302`。空请求无字段。其余 Schema 按表中顺序从 `0x01` 编号。查询结果前五个字段与快照一致，随后依次为 `stdout`、`stderr`、`truncated`（`0x06–0x08`）。解释器列表沿用本域字符串数组表示，元素限于创建请求的解释器枚举。
+
+未采纳的扩展先更新提案，再走 `adopt-protocol-draft`。已采纳语义变更走 `amend-adopted-protocol`。
 
 ## 11. 测试备注
 
@@ -346,7 +357,7 @@ success:
 
 | 问题 | 影响 | 当前建议 | 状态 |
 |---|---|---|---|
-| 安全规范评审结论 | 协议采纳 | §12.1 已核查五项规则。由协议与安全负责人确认是否通过并记录结论，未通过时列明待修条款。 | `[REVIEW-BLOCKER]` |
+| 安全规范评审结论 | 协议采纳 | 2026-12-18 经用户确认，协议与安全负责人已通过 §12.1 五项规则评审。 | `[REVIEW-OK]` |
 | 首版接口及行为 | 互操作 | 四个方法、五个状态、六个能力字段。单任务、仅轮询，取消与超时均须确认停止。 | `[REVIEW-OK]` |
 | 记录丢失后可能重复执行或无法读取结果 | 业务副作用与历史追查 | 已接受这两项限制。保留已知终态，未知结果由管理员核实，不承诺回滚。 | `[REVIEW-OK]` |
 | 实机验证时点 | 产品上线 | 实机验证是产品上线条件，验证结果见附录 A。 | `[REVIEW-OK]` |
@@ -354,7 +365,7 @@ success:
 
 ### 12.1 安全规范核查记录
 
-2026-12-18 已核对协议文本和异常路径。以下为本次核查结果，正式评审结论待确认。实机验收另见附录 A。
+2026-12-18 已核对协议文本和异常路径，五项安全规范评审通过。结论仅覆盖协议约束，实机验收另见附录 A。
 
 | 核查项 | 依据 | 核查结果 |
 |---|---|---|
