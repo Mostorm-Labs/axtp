@@ -4,6 +4,57 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.27.0
+
+### Protocol
+
+- Adds four draft methods for policy-controlled script execution on one
+  device. Query capabilities before dispatch, create a task asynchronously,
+  poll its status and output, or request cancellation and poll to confirm.
+- Adds `license.requestTrialExpiryReminder`. A user can ask the cloud to
+  email all active administrators with usable addresses in the device's
+  current workspace during the final seven days of an active trial.
+  The cloud accepts at most one task per device, workspace and trial in
+  a rolling 24-hour window. Acceptance does not guarantee delivery.
+
+### Registry
+
+- Adds `system.scriptExecution` and methods
+  `system.getScriptExecutionCapabilities` (0x0305),
+  `system.createScriptExecution` (0x0306), `system.getScriptExecution`
+  (0x0307) and `system.cancelScriptExecution` (0x0308), with bit offsets 4–7.
+- Adds reminder method 0x1908 (bit offset 7) under `license.planSelfService`.
+  Reuses 0x7005 for unbound devices and adds
+  `LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE` (0x7008) and
+  `LICENSE_ADMIN_EMAIL_UNAVAILABLE` (0x7009).
+
+### Schemas
+
+- Adds script policy, request, reference, snapshot and result schemas.
+  Terminal results include both output streams and truncation information.
+- The reminder uses a closed `Empty` request. The required `outcome` in
+  `RequestTrialExpiryReminderResult` is `ACCEPTED` or `ALREADY_REQUESTED`.
+  Adds optional `supportsTrialExpiryReminder` (field 0x03).
+
+### Conformance
+
+- Adds generator contract tests for script execution and refreshes the
+  protocol snapshots. No new conformance cases or test vectors are included.
+
+### Migration
+
+- Existing method IDs and fields remain unchanged. Treat an absent reminder
+  flag as unsupported. Pin consumers to `spec/v0.27.0` and its resolved
+  commit when adopting the new methods.
+
+### Runtime Impact
+
+- Enforce authorization and local execution limits. After an uncertain
+  create, query the original execution ID and never replay automatically.
+- Send reminders only on user action. Set `m.dst` to the trusted cloud
+  endpoint. The cloud resolves identity from the session, validates trial
+  eligibility and queues email asynchronously without changing entitlements.
+
 ## spec/v0.26.0
 
 ### Protocol
