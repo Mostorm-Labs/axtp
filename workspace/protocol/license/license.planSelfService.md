@@ -295,9 +295,13 @@ success:
 
 #### 3.3.3 d block 示例
 
+request:
+
 ```json
 {"id":103,"method":"license.requestTrialExpiryReminder","params":{}}
 ```
+
+success:
 
 ```json
 {"id":103,"status":{"ok":true,"code":0},"result":{"outcome":"ACCEPTED"}}
