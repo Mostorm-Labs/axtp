@@ -1,0 +1,458 @@
+id: license.trial_status_eligibility
+title: Trial eligibility, target, grant history and display are independent
+since: spec/v0.29.0
+level: license
+profiles: [license]
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.getTrialStatus
+  business_precondition: Evaluate each independent ledger at 2026-12-24T08:00:00Z using a single server instant.
+
+scenarios:
+  - name: no_target
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: No claims and no configured target
+    steps:
+      - id: call_201
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 201, method: license.getTrialStatus, params: {}}
+      - id: reply_201
+        responseTo: call_201
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 201
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 0
+                remainingClaims: 2
+                status: "UNAVAILABLE"
+                latestTrialStatus: null
+                trialPlan: null
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_202
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 202, method: license.applyTrial, params: {}}
+      - id: reply_202
+        responseTo: call_202
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 202
+              status: {ok: false, code: 28679}
+
+    assertions:
+      - All three nullable fields are explicitly null. The successful query reserves nothing and the failed application consumes nothing
+
+  - name: manual_target
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: An administrator granted the configured plan to a device that has never claimed a trial
+    steps:
+      - id: call_203
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 203, method: license.getTrialStatus, params: {}}
+      - id: reply_203
+        responseTo: call_203
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 203
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 0
+                remainingClaims: 2
+                status: "PLAN_ALREADY_ACTIVE"
+                latestTrialStatus: null
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_204
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 204, method: license.applyTrial, params: {}}
+      - id: reply_204
+        responseTo: call_204
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 204
+              status: {ok: false, code: 28683}
+      - id: call_205
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 205, method: license.getTrialStatus, params: {}}
+      - id: reply_205
+        responseTo: call_205
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 205
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 0
+                remainingClaims: 2
+                status: "PLAN_ALREADY_ACTIVE"
+                latestTrialStatus: null
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+
+    assertions:
+      - LICENSE_PLAN_ALREADY_ACTIVE carries no result. The manual grant never counts as a trial
+
+  - name: expired
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The first trial expired without revocation. The device is bound and the 30 day target can be granted.
+    steps:
+      - id: call_206
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 206, method: license.getTrialStatus, params: {}}
+      - id: reply_206
+        responseTo: call_206
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 206
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 1
+                remainingClaims: 1
+                status: "AVAILABLE"
+                latestTrialStatus: "EXPIRED"
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_207
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 207, method: license.applyTrial, params: {}}
+      - id: reply_207
+        responseTo: call_207
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 207
+              status: {ok: true, code: 0}
+              result:
+                outcome: "GRANTED"
+                credentialPending: true
+      - id: call_208
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 208, method: license.getTrialStatus, params: {}}
+      - id: reply_208
+        responseTo: call_208
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 208
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 2
+                remainingClaims: 0
+                status: "ACTIVE"
+                latestTrialStatus: "ACTIVE"
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: {"planCode":"professional","planName":"专业版","effectiveAt":"2026-12-24T08:00:00Z","expiresAt":"2027-01-23T08:00:00Z"}
+                evaluatedAt: "2026-12-24T08:00:00Z"
+
+    assertions:
+      - AVAILABLE allows the second claim in either case. Revocation takes precedence over expiry
+      - The second grant is active immediately and leaves zero claims
+
+  - name: revoked
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The first trial was revoked after expiry. The device is bound and the 30 day target can be granted.
+    steps:
+      - id: call_206
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 206, method: license.getTrialStatus, params: {}}
+      - id: reply_206
+        responseTo: call_206
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 206
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 1
+                remainingClaims: 1
+                status: "AVAILABLE"
+                latestTrialStatus: "REVOKED"
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_207
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 207, method: license.applyTrial, params: {}}
+      - id: reply_207
+        responseTo: call_207
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 207
+              status: {ok: true, code: 0}
+              result:
+                outcome: "GRANTED"
+                credentialPending: true
+      - id: call_208
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 208, method: license.getTrialStatus, params: {}}
+      - id: reply_208
+        responseTo: call_208
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 208
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 2
+                remainingClaims: 0
+                status: "ACTIVE"
+                latestTrialStatus: "ACTIVE"
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: {"planCode":"professional","planName":"专业版","effectiveAt":"2026-12-24T08:00:00Z","expiresAt":"2027-01-23T08:00:00Z"}
+                evaluatedAt: "2026-12-24T08:00:00Z"
+
+    assertions:
+      - AVAILABLE allows the second claim in either case. Revocation takes precedence over expiry
+      - The second grant is active immediately and leaves zero claims
+
+  - name: target_changed
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The second trial is active, the device has since unbound, the target changed and a higher priority perpetual plan is displayed. The current credential is acknowledged.
+    steps:
+      - id: call_209
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 209, method: license.getTrialStatus, params: {}}
+      - id: reply_209
+        responseTo: call_209
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 209
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 2
+                remainingClaims: 0
+                status: "ACTIVE"
+                latestTrialStatus: "ACTIVE"
+                trialPlan: {"planCode":"enterprise","planName":"企业版","duration":{"unit":"MONTH","value":1}}
+                activeTrial: {"planCode":"professional","planName":"专业版","effectiveAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-31T00:00:00Z"}
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_210
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 210, method: license.getCurrentPlan, params: {}}
+      - id: reply_210
+        responseTo: call_210
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 210
+              status: {ok: true, code: 0}
+              result:
+                planCode: "standard"
+                planName: "Standard"
+                effectiveAt: "2026-12-01T00:00:00Z"
+                expiresAt: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_211
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 211, method: license.applyTrial, params: {}}
+      - id: reply_211
+        responseTo: call_211
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 211
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: false
+      - id: call_212
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 212, method: license.getTrialStatus, params: {}}
+      - id: reply_212
+        responseTo: call_212
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 212
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 2
+                remainingClaims: 0
+                status: "ACTIVE"
+                latestTrialStatus: "ACTIVE"
+                trialPlan: {"planCode":"enterprise","planName":"企业版","duration":{"unit":"MONTH","value":1}}
+                activeTrial: {"planCode":"professional","planName":"专业版","effectiveAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-31T00:00:00Z"}
+                evaluatedAt: "2026-12-24T08:00:00Z"
+
+    assertions:
+      - ACTIVE takes priority over exhaustion, target change and unbinding. Neither query changes history
+      - The display plan, configured target and active grant are distinct. Reapplying does not extend or replace the trial
+
+  - name: entitlement_conflict
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The bound device has no trial history. The configured target conflicts with another entitlement or exceeds a limit.
+    steps:
+      - id: call_213
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 213, method: license.applyTrial, params: {}}
+      - id: reply_213
+        responseTo: call_213
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 213
+              status: {ok: false, code: 28684}
+
+    assertions:
+      - LICENSE_ENTITLEMENT_CONFLICT has no result, writes no grant and consumes no claim

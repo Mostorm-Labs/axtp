@@ -71,7 +71,7 @@ levels:
       - rpc.request_id_match
 
   license:
-    description: Optional device licensing and plan self-service behavior over the cloud-reverse JSON channel.
+    description: Optional device licensing and plan service behavior over the cloud-reverse JSON channel.
     required_cases:
       - license.current_plan_free
       - license.current_plan_trial
@@ -80,9 +80,12 @@ levels:
       - license.apply_trial_granted
       - license.apply_trial_already_active
       - license.apply_trial_not_bound
-      - license.apply_trial_already_used
+      - license.apply_trial_exhausted
       - license.apply_trial_plan_unavailable
       - license.apply_trial_extra_field_rejected
+      - license.trial_status_eligibility
+      - license.trial_expiry_reminder
+      - license.plan_service_invalid_params
       - license.revoke_credential_installed
       - license.reconcile_up_to_date_confirmed
       - license.deliver_same_version_idempotent

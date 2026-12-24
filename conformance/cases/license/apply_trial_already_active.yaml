@@ -1,9 +1,8 @@
 id: license.apply_trial_already_active
-title: repeated applyTrial inside the trial window returns ALREADY_ACTIVE without changing start or end
-since: spec/v0.25.0
+title: Concurrent claims and repeated applications preserve one grant and report credential progress
+since: spec/v0.29.0
 level: license
-profiles:
-  - license
+profiles: [license]
 
 given:
   transport: AXTP-WS-CLOUD-REVERSE JSON channel
@@ -11,92 +10,183 @@ given:
   logical_roles:
     device: logical_server at ep-device-001
     cloud: logical_client at ep-cloud-license-001
-  trusted_device_binding: session sid is bound to trusted device dev-001, which is bound to a workspace
+  trusted_device_binding: session sid is bound to trusted device dev-001
   system_under_test: cloud
   method: license.applyTrial
-  business_precondition: dev-001 claims its lifetime trial in the first exchange and applies again while that trial is still within its validity window
+  business_precondition: A bound device can claim its first trial. For retries the same trial remains active and the credential state is set as specified.
 
-steps:
-  - id: first_request
-    direction: server_to_client
-    jsonrpc:
-      sid: "12345678"
-      op: REQUEST
-      m:
-        src: ep-device-001
-        dst: ep-cloud-license-001
-      d:
-        id: 106
-        method: license.applyTrial
-        params: {}
+scenarios:
+  - name: concurrent
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: Process two requests concurrently, committing the first before the second checks eligibility
+    steps:
+      - id: call_106
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 106, method: license.applyTrial, params: {}}
+      - id: call_107
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 107, method: license.applyTrial, params: {}}
+      - id: reply_106
+        responseTo: call_106
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 106
+              status: {ok: true, code: 0}
+              result:
+                outcome: "GRANTED"
+                credentialPending: true
+      - id: reply_107
+        responseTo: call_107
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 107
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: true
 
-  - id: first_response
-    responseTo: first_request
-    direction: client_to_server
-    expect:
-      jsonrpc:
-        sid: "12345678"
-        op: REQUEST_RESPONSE
-        m:
-          src: ep-cloud-license-001
-          dst: ep-device-001
-        d:
-          id: 106
-          status:
-            ok: true
-            code: 0
-          result:
-            outcome: GRANTED
-            plan:
-              planKind: TRIAL
-              planCode: trial-3m
-              planName: Trial 3 Calendar Months
-              effectiveAt: "2026-03-15T08:00:00Z"
-              expiresAt: "2026-06-15T08:00:00Z"
-            credentialPending: true
+    assertions:
+      - Exactly one grant is committed, both replies have exactly two fields and the repeat preserves the initial expiry
 
-  - id: repeat_request
-    triggeredBy: first_response
-    direction: server_to_client
-    jsonrpc:
-      sid: "12345678"
-      op: REQUEST
-      m:
-        src: ep-device-001
-        dst: ep-cloud-license-001
-      d:
-        id: 107
-        method: license.applyTrial
-        params: {}
+  - name: issuance_pending
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The current grant still needs a credential
+    steps:
+      - id: call_110
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 110, method: license.applyTrial, params: {}}
+      - id: reply_110
+        responseTo: call_110
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 110
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: true
 
-  - id: repeat_response
-    responseTo: repeat_request
-    direction: client_to_server
-    expect:
-      jsonrpc:
-        sid: "12345678"
-        op: REQUEST_RESPONSE
-        m:
-          src: ep-cloud-license-001
-          dst: ep-device-001
-        d:
-          id: 107
-          status:
-            ok: true
-            code: 0
-          result:
-            outcome: ALREADY_ACTIVE
-            plan:
-              planKind: TRIAL
-              planCode: trial-3m
-              planName: Trial 3 Calendar Months
-              effectiveAt: "2026-03-15T08:00:00Z"
-              expiresAt: "2026-06-15T08:00:00Z"
-            credentialPending: true
+    assertions:
+      - The outcome is ALREADY_ACTIVE and only a valid current receipt clears credentialPending
+      - The response contains exactly these two fields. The count, start and expiry remain unchanged
 
-assertions:
-  - both requests carry m.dst == ep-cloud-license-001 and each response echoes its request d.id
-  - first_response.d.result.outcome == GRANTED and repeat_response.d.result.outcome == ALREADY_ACTIVE
-  - repeat_response.d.result.plan.effectiveAt == first_response.d.result.plan.effectiveAt and repeat_response.d.result.plan.expiresAt == first_response.d.result.plan.expiresAt, so the repeated application leaves trial start and end unchanged
-  - the repeated application creates no additional trial record and the trial is granted at most once for the device lifetime
-  - both responses report status ok with code 0 and a result object
+  - name: older_receipt_only
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: Only a previous credential has a valid receipt
+    steps:
+      - id: call_111
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 111, method: license.applyTrial, params: {}}
+      - id: reply_111
+        responseTo: call_111
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 111
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: true
+
+    assertions:
+      - The outcome is ALREADY_ACTIVE and only a valid current receipt clears credentialPending
+      - The response contains exactly these two fields. The count, start and expiry remain unchanged
+
+  - name: issued_but_unconfirmed
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The latest credential has been sent but has no valid receipt
+    steps:
+      - id: call_112
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 112, method: license.applyTrial, params: {}}
+      - id: reply_112
+        responseTo: call_112
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 112
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: true
+
+    assertions:
+      - The outcome is ALREADY_ACTIVE and only a valid current receipt clears credentialPending
+      - The response contains exactly these two fields. The count, start and expiry remain unchanged
+
+  - name: current_receipt_confirmed
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The device has validly confirmed the latest credential covering all current grants
+    steps:
+      - id: call_113
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 113, method: license.applyTrial, params: {}}
+      - id: reply_113
+        responseTo: call_113
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 113
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_ACTIVE"
+                credentialPending: false
+
+    assertions:
+      - The outcome is ALREADY_ACTIVE and only a valid current receipt clears credentialPending
+      - The response contains exactly these two fields. The count, start and expiry remain unchanged

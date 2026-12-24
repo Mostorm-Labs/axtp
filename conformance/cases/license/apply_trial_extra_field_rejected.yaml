@@ -51,4 +51,4 @@ assertions:
   - invalid_request.m.dst == ep-cloud-license-001 and invalid_response.d.id == invalid_request.d.id
   - invalid_response.d.status.ok is false and invalid_response.d.status.code == 10 (0x000A INVALID_ARGUMENT)
   - invalid_response.d carries no result field; the message is not marked decode-invalid and the session stays usable
-  - the rejection happens before trimming and consumes no lifetime trial eligibility; the calling identity stays the trusted bound device and the extra deviceId is never used as a target
+  - the rejection happens before trimming and consumes no trial eligibility; the calling identity stays the trusted bound device and the extra deviceId is never used as a target

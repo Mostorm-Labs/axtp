@@ -3949,7 +3949,7 @@
       "name": "license.applyTrial",
       "domain": "license",
       "status": "draft",
-      "description": "Apply once per device lifetime for the trial plan of the device bound to the session. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. A committed grant may have a pending credential.",
+      "description": "Apply for a trial for the session-bound device. Recheck getTrialStatus eligibility atomically. The device and workspace share two claims. Only a second new grant requires a workspace. Binding or target changes do not reset history. Concurrent or repeated requests during an active trial return ALREADY_ACTIVE without granting, extending or counting another trial, even at zero remaining claims. Commit before returning GRANTED and issue the credential asynchronously. Rejections consume no claim. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.",
       "since": "1.0.0",
       "deprecated": false,
       "rpcOp": "request_response",
@@ -3959,7 +3959,7 @@
         "json"
       ],
       "capabilities": [
-        "license.planSelfService"
+        "license.planService"
       ],
       "events": [],
       "errors": [
@@ -3971,8 +3971,10 @@
         "LICENSE_IDENTITY_INVALID",
         "LICENSE_DEVICE_NOT_FOUND",
         "LICENSE_DEVICE_NOT_BOUND",
-        "LICENSE_TRIAL_ALREADY_USED",
-        "LICENSE_PLAN_UNAVAILABLE"
+        "LICENSE_TRIAL_EXHAUSTED",
+        "LICENSE_PLAN_UNAVAILABLE",
+        "LICENSE_PLAN_ALREADY_ACTIVE",
+        "LICENSE_ENTITLEMENT_CONFLICT"
       ],
       "idHex": "0x1906"
     },
@@ -3982,7 +3984,7 @@
       "name": "license.getCurrentPlan",
       "domain": "license",
       "status": "draft",
-      "description": "Query the effective plan in real time (TRIAL > FREE > NONE) and trial history for the device bound to the session, without returning entitlements. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.",
+      "description": "Query one active display plan for the session-bound device in real time, ordered by display priority, effective time and License ID, all descending. All active grants still contribute to credential entitlements. Use license.getTrialStatus for trial information. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.",
       "since": "1.0.0",
       "deprecated": false,
       "rpcOp": "request_response",
@@ -3992,7 +3994,7 @@
         "json"
       ],
       "capabilities": [
-        "license.planSelfService"
+        "license.planService"
       ],
       "events": [],
       "errors": [
@@ -4012,7 +4014,7 @@
       "name": "license.requestTrialExpiryReminder",
       "domain": "license",
       "status": "draft",
-      "description": "On explicit user action, request an email reminder for all active administrators with valid email addresses in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. The cloud requires an active trial with more than zero and at most 7 days remaining by server time. Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period. ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.",
+      "description": "On explicit user action, request an email reminder for all active administrators with valid email addresses in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. Recheck only the latest successful trial claim. It must have started and must not be revoked. There is no remaining-time restriction, even after expiry. Never fall back to an earlier grant. Require workspace binding and a usable administrator email even for a first trial. Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period. Before sending, recheck the original grant, workspace, recipients and latest claim. Cancel superseded tasks without substituting the new expiry. Each trial has its own deduplication window. ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.",
       "since": "1.0.0",
       "deprecated": false,
       "rpcOp": "request_response",
@@ -4022,7 +4024,7 @@
         "json"
       ],
       "capabilities": [
-        "license.planSelfService"
+        "license.planService"
       ],
       "events": [],
       "errors": [
@@ -4038,6 +4040,36 @@
         "LICENSE_ADMIN_EMAIL_UNAVAILABLE"
       ],
       "idHex": "0x1908"
+    },
+    {
+      "id": 6409,
+      "bitOffset": 8,
+      "name": "license.getTrialStatus",
+      "domain": "license",
+      "status": "draft",
+      "description": "Query trial eligibility, history, configured target and active trial for the session-bound device at one server instant. This read neither claims nor reserves a trial. Ineligibility is a successful query. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "GetTrialStatusResult",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "license.planService"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "INVALID_ARGUMENT",
+        "BUSY",
+        "INTERNAL_ERROR",
+        "SEC_AUTH_REQUIRED",
+        "LICENSE_IDENTITY_INVALID",
+        "LICENSE_DEVICE_NOT_FOUND"
+      ],
+      "idHex": "0x1909"
     }
   ]
 }

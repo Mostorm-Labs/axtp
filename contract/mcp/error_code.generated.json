@@ -1525,7 +1525,7 @@
       "name": "LICENSE_DEVICE_NOT_BOUND",
       "domain": "vendor",
       "status": "draft",
-      "description": "The platform rejected license.applyTrial or license.requestTrialExpiryReminder because the device is not bound to any workspace. Does not consume trial eligibility.",
+      "description": "A workspace is required for a second new grant via license.applyTrial or for license.requestTrialExpiryReminder. No claim is consumed.",
       "deprecated": false,
       "retryable": false,
       "idHex": "0x7005"
@@ -1534,9 +1534,9 @@
       "id": 28678,
       "name": "LICENSE_TRIAL_ALREADY_USED",
       "domain": "vendor",
-      "status": "draft",
-      "description": "The platform rejected license.applyTrial because the device's lifetime trial has expired or been revoked. Used by the license business domain.",
-      "deprecated": false,
+      "status": "deprecated",
+      "description": "Historical license.applyTrial rejection retained for compatibility. New implementations never send this code. Use LICENSE_TRIAL_EXHAUSTED for exhausted claims.",
+      "deprecated": true,
       "retryable": false,
       "idHex": "0x7006"
     },
@@ -1545,7 +1545,7 @@
       "name": "LICENSE_PLAN_UNAVAILABLE",
       "domain": "vendor",
       "status": "draft",
-      "description": "The platform rejected license.applyTrial because the trial plan is uninitialized, retired, or references a retired catalog item. Does not consume trial eligibility. Used by the license business domain.",
+      "description": "The license.applyTrial target is missing, uninitialized, has no entitlements, is retired or references a retired catalog item.",
       "deprecated": false,
       "retryable": false,
       "idHex": "0x7007"
@@ -1555,7 +1555,7 @@
       "name": "LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE",
       "domain": "vendor",
       "status": "draft",
-      "description": "The device has no active trial expiring within the next 7 days.",
+      "description": "No trial has been claimed or the latest trial has not started or was revoked. Expiry alone does not prevent license.requestTrialExpiryReminder.",
       "deprecated": false,
       "retryable": false,
       "idHex": "0x7008"
@@ -1569,6 +1569,36 @@
       "deprecated": false,
       "retryable": false,
       "idHex": "0x7009"
+    },
+    {
+      "id": 28682,
+      "name": "LICENSE_TRIAL_EXHAUSTED",
+      "domain": "vendor",
+      "status": "draft",
+      "description": "The device has used both trial claims and has no active trial when calling license.applyTrial.",
+      "deprecated": false,
+      "retryable": false,
+      "idHex": "0x700A"
+    },
+    {
+      "id": 28683,
+      "name": "LICENSE_PLAN_ALREADY_ACTIVE",
+      "domain": "vendor",
+      "status": "draft",
+      "description": "The device already holds an active grant of the license.applyTrial target from another source.",
+      "deprecated": false,
+      "retryable": false,
+      "idHex": "0x700B"
+    },
+    {
+      "id": 28684,
+      "name": "LICENSE_ENTITLEMENT_CONFLICT",
+      "domain": "vendor",
+      "status": "draft",
+      "description": "Granting the license.applyTrial target would combine conflicting entitlements or exceed an entitlement limit.",
+      "deprecated": false,
+      "retryable": false,
+      "idHex": "0x700C"
     },
     {
       "id": 32513,

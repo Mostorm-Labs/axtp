@@ -4,6 +4,52 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.29.0
+
+### Protocol
+
+- This release makes **breaking changes to draft license self-service**.
+  A device can claim two trials. Only the second new claim requires a
+  workspace. Retrying an active trial leaves its dates and claim count intact.
+- `license.getTrialStatus` reports eligibility and the latest trial separately
+  from the display plan. Reminders cover the latest started trial even after
+  expiry, unless revoked. Each grant has a separate rolling 24-hour window.
+
+### Registry
+
+- Rename `license.planSelfService` to `license.planService` (0x1904) with no
+  alias. Add `license.getTrialStatus` (0x1909, bit offset 8) and optional
+  `supportsTrialStatusQuery` (field 0x04). Existing method IDs and offsets stay fixed.
+- Deprecate `LICENSE_TRIAL_ALREADY_USED` (0x7006). Add `LICENSE_TRIAL_EXHAUSTED`
+  (0x700A), `LICENSE_PLAN_ALREADY_ACTIVE` (0x700B) and `LICENSE_ENTITLEMENT_CONFLICT`
+  (0x700C).
+
+### Schemas
+
+- Rename `LicensePlanSelfServiceCapabilities` to `LicensePlanServiceCapabilities`.
+  Add `GetTrialStatusResult`, `LicenseTrialPlan` and `LicenseTrialDuration`.
+- `ApplyTrialResult` contains only `outcome` and `credentialPending`.
+  `GetCurrentPlanResult` has five flat display fields. Reserve all removed
+  field IDs, including `planKind` in `LicensePlanSummary`.
+
+### Conformance
+
+- Expand license coverage to 22 cases covering concurrent claims, credential
+  confirmation, reminder eligibility, explicit nulls and raw request validation.
+
+### Migration
+
+- Replace reads of `trialClaimed` and the application response's `plan` with
+  `license.getTrialStatus`. Use `license.getCurrentPlan` for display and the
+  installed credential for entitlements. Never infer trial status from plan names.
+- Update capability lookups, preserve required nulls and handle the new errors.
+
+### Runtime Impact
+
+- Pin `spec/v0.29.0`, regenerate bindings and coordinate device and cloud
+  upgrades. A successful grant does not confirm credential delivery.
+  The core wire format and session protocol remain unchanged.
+
 ## spec/v0.28.0
 
 ### Protocol

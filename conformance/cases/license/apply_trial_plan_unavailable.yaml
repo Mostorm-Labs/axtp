@@ -50,4 +50,4 @@ assertions:
   - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
   - apply_response.d.status.ok is false and apply_response.d.status.code == 28679 (0x7007 LICENSE_PLAN_UNAVAILABLE)
   - apply_response.d carries no result field
-  - the fixed business rejection consumes no lifetime trial eligibility and waits for operations to configure the plan
+  - the fixed business rejection consumes no trial eligibility and waits for operations to configure the plan

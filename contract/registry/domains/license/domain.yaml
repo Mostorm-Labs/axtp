@@ -1,5 +1,5 @@
 domain: license
-description: Device entitlement licensing lifecycle covering identity registration, signed credential delivery and receipts, and reconciliation over the cloud-reverse channel.
+description: Device entitlement licensing lifecycle covering identity registration, signed credential delivery and receipts, reconciliation and plan service over the cloud-reverse channel.
 
 methods:
   - id: 0x1901
@@ -78,13 +78,20 @@ methods:
     status: draft
     bitOffset: 5
     since: 1.0.0
-    description: Apply once per device lifetime for the trial plan of the device bound to the session. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only. A committed grant may have a pending credential.
+    description: >-
+      Apply for a trial for the session-bound device. Recheck getTrialStatus eligibility atomically.
+      The device and workspace share two claims. Only a second new grant requires a workspace.
+      Binding or target changes do not reset history. Concurrent or repeated requests during an active trial
+      return ALREADY_ACTIVE without granting, extending or counting another trial, even at zero remaining claims.
+      Commit before returning GRANTED and issue the credential asynchronously. Rejections consume no claim.
+      The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
     rpc_op: request_response
     request_schema: Empty
     response_schema: ApplyTrialResult
     recommended_encoding: [json]
-    capabilities: [license.planSelfService]
-    errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_NOT_BOUND, LICENSE_TRIAL_ALREADY_USED, LICENSE_PLAN_UNAVAILABLE]
+    capabilities: [license.planService]
+    errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_NOT_BOUND, LICENSE_TRIAL_EXHAUSTED, LICENSE_PLAN_UNAVAILABLE, LICENSE_PLAN_ALREADY_ACTIVE, LICENSE_ENTITLEMENT_CONFLICT]
 
   - id: 0x1907
     name: license.getCurrentPlan
@@ -92,12 +99,17 @@ methods:
     status: draft
     bitOffset: 6
     since: 1.0.0
-    description: Query the effective plan in real time (TRIAL > FREE > NONE) and trial history for the device bound to the session, without returning entitlements. The device MUST set m.dst to the cloud service Endpoint ID. Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+    description: >-
+      Query one active display plan for the session-bound device in real time, ordered by display priority,
+      effective time and License ID, all descending. All active grants still contribute to credential entitlements.
+      Use license.getTrialStatus for trial information.
+      The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
     rpc_op: request_response
     request_schema: Empty
     response_schema: GetCurrentPlanResult
     recommended_encoding: [json]
-    capabilities: [license.planSelfService]
+    capabilities: [license.planService]
     errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND]
 
   - id: 0x1908
@@ -110,15 +122,37 @@ methods:
       On explicit user action, request an email reminder for all active administrators with valid email addresses
       in the session-bound device's current workspace. The device MUST set m.dst to the cloud service Endpoint ID.
       Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
-      The cloud requires an active trial with more than zero and at most 7 days remaining by server time.
+      Recheck only the latest successful trial claim. It must have started and must not be revoked.
+      There is no remaining-time restriction, even after expiry. Never fall back to an earlier grant.
+      Require workspace binding and a usable administrator email even for a first trial.
       Atomically queue at most one task per device, workspace and trial in a rolling 24-hour period.
+      Before sending, recheck the original grant, workspace, recipients and latest claim.
+      Cancel superseded tasks without substituting the new expiry. Each trial has its own deduplication window.
       ACCEPTED means committed for asynchronous delivery, not delivered. ALREADY_REQUESTED queues no duplicate.
     rpc_op: request_response
     request_schema: Empty
     response_schema: RequestTrialExpiryReminderResult
     recommended_encoding: [json]
-    capabilities: [license.planSelfService]
+    capabilities: [license.planService]
     errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND, LICENSE_DEVICE_NOT_BOUND, LICENSE_TRIAL_REMINDER_NOT_ELIGIBLE, LICENSE_ADMIN_EMAIL_UNAVAILABLE]
+
+  - id: 0x1909
+    name: license.getTrialStatus
+    domain: license
+    status: draft
+    bitOffset: 8
+    since: 1.0.0
+    description: >-
+      Query trial eligibility, history, configured target and active trial for the session-bound device at one server instant.
+      This read neither claims nor reserves a trial. Ineligibility is a successful query.
+      The device MUST set m.dst to the cloud service Endpoint ID.
+      Closed Empty request; validate the original JSON d.params before field filtering, accepting omission or an empty object only.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: GetTrialStatusResult
+    recommended_encoding: [json]
+    capabilities: [license.planService]
+    errors: [SUCCESS, INVALID_ARGUMENT, BUSY, INTERNAL_ERROR, SEC_AUTH_REQUIRED, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_NOT_FOUND]
 
 types:
   RequestTrialExpiryReminderResult:
@@ -392,7 +426,7 @@ types:
 
   ApplyTrialResult:
     kind: object
-    description: Trial plan application result for the calling device.
+    description: Only the grant outcome and independent credential synchronization state for the calling device.
     fields:
       - id: 0x01
         name: outcome
@@ -400,76 +434,152 @@ types:
         enum: [GRANTED, ALREADY_ACTIVE]
         required: true
         description: GRANTED for a new grant; ALREADY_ACTIVE for an existing valid trial whose times are unchanged.
-      - id: 0x02
-        name: plan
-        type: LicensePlanSummary
-        required: true
-        description: Active trial plan summary; planKind is TRIAL.
       - id: 0x03
         name: credentialPending
         type: bool
         required: true
-        description: True when issuance or delivery of the credential has not yet converged.
+        description: >-
+          True until the device validly acknowledges the latest credential matching all effective grants and its current version,
+          as in license.registerIdentity. Queuing, sending and older receipts are insufficient. Either value is possible on a retry.
+    retired_field_ids: [0x02]
 
   GetCurrentPlanResult:
     kind: object
-    description: Effective current plan and trial claim history for the calling device, without entitlement entries.
+    description: Flat display view. Without an active grant all four plan fields are explicitly null. Otherwise only expiresAt may be null.
     fields:
-      - id: 0x01
-        name: planKind
-        type: enum
-        enum: [NONE, FREE, TRIAL]
-        required: true
-        description: Effective plan, preferring an active TRIAL over an active FREE plan, otherwise NONE.
       - id: 0x02
         name: planCode
         type: string
         required: true
         nullable: true
         max_length: 64
-        description: Current plan code; null only for NONE.
+        description: Non-empty plan code or null without an active grant.
       - id: 0x03
         name: planName
         type: string
         required: true
         nullable: true
         max_length: 200
-        description: Current plan display name; null only for NONE.
+        description: Non-empty display name or null without an active grant.
       - id: 0x04
         name: effectiveAt
         type: string
         required: true
         nullable: true
         max_length: 32
-        description: RFC 3339 UTC second-precision effective timestamp; null only for NONE.
+        description: RFC 3339 UTC second-precision inclusive start or null without an active grant.
       - id: 0x05
         name: expiresAt
         type: string
         required: true
         nullable: true
         max_length: 32
-        description: RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE, distinguished by planKind.
-      - id: 0x06
-        name: trialClaimed
-        type: bool
-        required: true
-        description: Whether the device has ever received a trial, including expired and revoked trials.
+        description: RFC 3339 UTC second-precision exclusive end or null for a perpetual grant or no grant.
       - id: 0x07
         name: evaluatedAt
         type: string
         required: true
         max_length: 32
         description: RFC 3339 UTC second-precision server evaluation timestamp.
+    retired_field_ids: [0x01, 0x06]
+
+  GetTrialStatusResult:
+    kind: object
+    description: Trial history is independent of the display plan. All fields are required, including explicit nulls.
+    fields:
+      - id: 0x01
+        name: maxClaims
+        type: uint8
+        required: true
+        min: 2
+        max: 2
+      - id: 0x02
+        name: claimedCount
+        type: uint8
+        required: true
+        min: 0
+        max: 2
+        description: Successful trial claims including expired and revoked grants. Excludes manual and automatic grants.
+      - id: 0x03
+        name: remainingClaims
+        type: uint8
+        required: true
+        min: 0
+        max: 2
+        description: maxClaims minus claimedCount, independent of present eligibility.
+      - id: 0x04
+        name: status
+        type: enum
+        enum: [ACTIVE, EXHAUSTED, UNAVAILABLE, PLAN_ALREADY_ACTIVE, WORKSPACE_REQUIRED, AVAILABLE]
+        required: true
+        description: >-
+          Return the first matching status in enum order — active trial, both claims used, missing or unissuable target,
+          active target from another source, second claim without a workspace, otherwise eligible.
+      - id: 0x05
+        name: latestTrialStatus
+        type: enum
+        enum: [ACTIVE, EXPIRED, REVOKED]
+        required: true
+        nullable: true
+        description: Latest successful trial by claim order or null if never claimed. Revocation overrides expiry. Never fall back.
+      - id: 0x06
+        name: trialPlan
+        type: LicenseTrialPlan
+        required: true
+        nullable: true
+        description: Current configured trial target or null if none, independent of the active trial.
+      - id: 0x07
+        name: activeTrial
+        type: LicensePlanSummary
+        required: true
+        nullable: true
+        description: Present with non-null expiry exactly when status and latestTrialStatus are both ACTIVE, otherwise null.
+      - id: 0x08
+        name: evaluatedAt
+        type: string
+        required: true
+        max_length: 32
+        description: RFC 3339 UTC second-precision server evaluation timestamp for the entire result.
+
+  LicenseTrialPlan:
+    kind: object
+    fields:
+      - id: 0x01
+        name: planCode
+        type: string
+        required: true
+        max_length: 64
+        description: Non-empty target plan code.
+      - id: 0x02
+        name: planName
+        type: string
+        required: true
+        max_length: 200
+        description: Non-empty target plan name.
+      - id: 0x03
+        name: duration
+        type: LicenseTrialDuration
+        required: true
+
+  LicenseTrialDuration:
+    kind: object
+    description: UTC calendar months and years clamp to the last day of the target month. The server's actual expiry is authoritative.
+    fields:
+      - id: 0x01
+        name: unit
+        type: enum
+        enum: [DAY, MONTH, YEAR]
+        required: true
+      - id: 0x02
+        name: value
+        type: uint32
+        required: true
+        min: 1
 
   LicensePlanSummary:
     kind: object
-    description: Summary of an active plan.
+    description: Active grant with a non-empty code and display name.
     fields:
-      - id: 0x01
-        name: planKind
-        type: enum
-        enum: [FREE, TRIAL]
-        required: true
       - id: 0x02
         name: planCode
         type: string
@@ -485,18 +595,19 @@ types:
         type: string
         required: true
         max_length: 32
-        description: RFC 3339 UTC second-precision effective timestamp.
+        description: RFC 3339 UTC second-precision inclusive start.
       - id: 0x05
         name: expiresAt
         type: string
         required: true
         nullable: true
         max_length: 32
-        description: RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE.
+        description: RFC 3339 UTC second-precision exclusive end. Null only for perpetual grants, never for activeTrial.
+    retired_field_ids: [0x01]
 
-  LicensePlanSelfServiceCapabilities:
+  LicensePlanServiceCapabilities:
     kind: object
-    description: Device-side declaration of local plan self-service support.
+    description: Device-side declaration of local plan service support.
     fields:
       - id: 0x01
         name: supportsPlanQuery
@@ -511,6 +622,11 @@ types:
         type: bool
         required: false
         description: Device supports user-initiated trial expiry reminders. Absence means unsupported.
+      - id: 0x04
+        name: supportsTrialStatusQuery
+        type: bool
+        required: false
+        description: Device supports license.getTrialStatus independently of plan display. Absence means unsupported.
 
 capabilities:
   - id: 0x1901
@@ -541,10 +657,10 @@ capabilities:
     schema: LicenseReconciliationCapabilities
 
   - id: 0x1904
-    name: license.planSelfService
+    name: license.planService
     domain: license
     status: draft
     since: 1.0.0
-    description: Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional.
+    description: Device supports plan display and trial application without user login. Trial status queries and user-initiated expiry reminders are independent optional capabilities.
     type: object
-    schema: LicensePlanSelfServiceCapabilities
+    schema: LicensePlanServiceCapabilities
