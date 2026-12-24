@@ -1,0 +1,266 @@
+domain: camera
+description: Camera controls including individual exposure configuration operations.
+
+methods:
+  - id: 0x070D
+    name: camera.getExposureMode
+    domain: camera
+    status: draft
+    bitOffset: 0
+    since: 1.0.0
+    description: >-
+      Read the device's current exposure mode.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureMode
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x070E
+    name: camera.setExposureMode
+    domain: camera
+    status: draft
+    bitOffset: 1
+    since: 1.0.0
+    description: >-
+      Set the exposure mode independently. On entry to automatic exposure the device MUST maintain mutual exclusion of exposure lock and face-priority metering. The device determines parameter values retained or restored on mode changes.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureMode
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT]
+
+  - id: 0x070F
+    name: camera.getExposureIso
+    domain: camera
+    status: draft
+    bitOffset: 2
+    since: 1.0.0
+    description: >-
+      Read the current ISO value provided by the device.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureIso
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x0710
+    name: camera.setExposureIso
+    domain: camera
+    status: draft
+    bitOffset: 3
+    since: 1.0.0
+    description: >-
+      Set the ISO to one of the declared ISO steps. This operation is supported only in manual exposure mode.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureIso
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT, OUT_OF_RANGE]
+
+  - id: 0x0711
+    name: camera.getExposureShutter
+    domain: camera
+    status: draft
+    bitOffset: 4
+    since: 1.0.0
+    description: >-
+      Read the current shutter time as the denominator of a reciprocal second.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureShutter
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x0712
+    name: camera.setExposureShutter
+    domain: camera
+    status: draft
+    bitOffset: 5
+    since: 1.0.0
+    description: >-
+      Set the shutter time to one of the declared reciprocal-second steps. This operation is supported only in manual exposure mode.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureShutter
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT, OUT_OF_RANGE]
+
+  - id: 0x0713
+    name: camera.getExposureCompensation
+    domain: camera
+    status: draft
+    bitOffset: 6
+    since: 1.0.0
+    description: >-
+      Read the current exposure compensation on the device's 0 through 100 scale.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureCompensation
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x0714
+    name: camera.setExposureCompensation
+    domain: camera
+    status: draft
+    bitOffset: 7
+    since: 1.0.0
+    description: >-
+      Set exposure compensation in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. Face-priority metering does not prevent compensation changes.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureCompensation
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT, OUT_OF_RANGE, INVALID_STATE]
+
+  - id: 0x0715
+    name: camera.getExposureLock
+    domain: camera
+    status: draft
+    bitOffset: 8
+    since: 1.0.0
+    description: >-
+      Read whether exposure lock is enabled.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureSwitch
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x0716
+    name: camera.setExposureLock
+    domain: camera
+    status: draft
+    bitOffset: 9
+    since: 1.0.0
+    description: >-
+      Set exposure lock in automatic exposure mode. Return INVALID_STATE while face-priority metering is enabled. While exposure lock is enabled, compensation and face-priority metering writes are blocked.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureSwitch
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT, OUT_OF_RANGE, INVALID_STATE]
+
+  - id: 0x0717
+    name: camera.getFacePriorityMetering
+    domain: camera
+    status: draft
+    bitOffset: 10
+    since: 1.0.0
+    description: >-
+      Read whether face-priority metering is enabled.
+      Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.
+    rpc_op: request_response
+    request_schema: Empty
+    response_schema: CameraExposureSwitch
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, UNAVAILABLE]
+
+  - id: 0x0718
+    name: camera.setFacePriorityMetering
+    domain: camera
+    status: draft
+    bitOffset: 11
+    since: 1.0.0
+    description: >-
+      Set face-priority metering in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. While face-priority metering is enabled, exposure lock writes are blocked and compensation remains writable.
+      Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.
+    rpc_op: request_response
+    request_schema: CameraExposureSwitch
+    response_schema: Empty
+    recommended_encoding: [json]
+    capabilities: [camera.exposure]
+    errors: [SUCCESS, NOT_SUPPORTED, INVALID_ARGUMENT, OUT_OF_RANGE, INVALID_STATE]
+
+schemas:
+  CameraExposureMode:
+    kind: object
+    fields:
+      - id: 0x01
+        name: mode
+        type: enum
+        required: true
+        enum: [auto, manual]
+        description: Automatic or manual exposure mode.
+
+  CameraExposureIso:
+    kind: object
+    fields:
+      - id: 0x01
+        name: iso
+        type: uint16
+        required: true
+        min: 100
+        max: 3200
+        description: >-
+          ISO sensitivity. Valid values are exactly 100, 125, 160, 200, 250, 320, 400, 500,
+          640, 800, 1000, 1250, 1600, 2000, 2500, and 3200. In-range integers outside
+          this list are invalid.
+
+  CameraExposureShutter:
+    kind: object
+    fields:
+      - id: 0x01
+        name: shutterDenominator
+        type: uint16
+        required: true
+        min: 30
+        max: 8000
+        description: >-
+          A value n means a shutter time of 1/n seconds. Valid values are exactly 30, 40, 50,
+          60, 80, 100, 120, 160, 200, 240, 320, 400, 500, 640, 800, 1000, 1250, 1600,
+          2000, 2500, 3200, 4000, 5000, 6400, and 8000. In-range integers outside this list
+          are invalid.
+
+  CameraExposureCompensation:
+    kind: object
+    fields:
+      - id: 0x01
+        name: compensation
+        type: uint8
+        required: true
+        min: 0
+        max: 100
+        description: Exposure compensation as an integer on the device's 0 through 100 scale.
+
+  CameraExposureSwitch:
+    kind: object
+    fields:
+      - id: 0x01
+        name: enabled
+        type: uint8
+        required: true
+        min: 0
+        max: 1
+        description: 0 disables and 1 enables the exposure switch selected by the method.
+
+capabilities:
+  - id: 0x0701
+    name: camera.exposure
+    domain: camera
+    status: draft
+    since: 1.0.0
+    type: bool
+    description: Supports individual camera exposure operations. Supported methods are reported through the standard method discovery mechanism.

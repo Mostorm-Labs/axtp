@@ -16,17 +16,17 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 | 指标 | 数量 |
 |---|---:|
 | 草案文件 | 125 |
-| 已生成草案文件 | 37 |
-| 已生成 method/event 事实 | 174 |
-| Method 小节 | 468 |
-| 紧凑 method 示例 | 468 |
+| 已生成草案文件 | 38 |
+| 已生成 method/event 事实 | 186 |
+| Method 小节 | 480 |
+| 紧凑 method 示例 | 480 |
 | Method 示例缺口 | 0 |
-| JSON 示例 | 1284 |
+| JSON 示例 | 1301 |
 | 无效 JSON 示例 | 0 |
 | 模板化示例提示 | 0 |
 | 模板化开放问题 | 0 |
 | 模板化字段占位 | 0 |
-| REVIEW-ASK | 141 |
+| REVIEW-ASK | 142 |
 | REVIEW-DRAFT | 143 |
 | REVIEW-FIX | 1 |
 | REVIEW-BLOCKER | 0 |
@@ -38,7 +38,7 @@ node tooling/scripts/report-protocol-draft-health.mjs --check docs/product/proto
 |---|---|---:|---:|---:|---:|---:|---|---:|---:|---|
 | audio | 旁路高覆盖 / P0 stream | 12 | 2 | 13 | 54 | 54/54 | ASK 2 / DRAFT 7 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | auth | 待排期 | 3 | 0 | 0 | 12 | 12/12 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
-| camera | P3/P4 | 7 | 0 | 0 | 40 | 40/40 | ASK 28 / DRAFT 52 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
+| camera | P3/P4 | 7 | 1 | 12 | 52 | 52/52 | ASK 29 / DRAFT 52 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | capability | 待排期 | 1 | 0 | 0 | 4 | 4/4 | ASK 0 / DRAFT 0 / FIX 0 / BLOCKER 0 | 0 | 0 | 可排采纳评审 |
 | cast | P0/P1 多路控制已采纳 | 14 | 14 | 59 | 25 | 25/25 | ASK 9 / DRAFT 4 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |
 | device | P1 | 6 | 2 | 6 | 21 | 21/21 | ASK 23 / DRAFT 19 / FIX 0 / BLOCKER 0 | 0 | 0 | 确认 REVIEW-ASK |

@@ -18,7 +18,7 @@
 | audio | 12 | ASK | 13 | 旁路高覆盖 / P0 stream | `audio.algorithm` 与 `audio.stream` 已进入 generated；后续按修订流程维护并补齐剩余 audio 草案确认。 |
 | auth | 3 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |
 | cast | 14 | ASK / generated | 59 | P0/P1 多路控制已采纳 | `cast.presentation`、`cast.audioPolicy`、`cast.controlOperations`、`cast.presentationSettings`、`cast.receiverSettings`、R2 `cast.touchback` 已登记。接收端启动配置见 specs/46-cast-settings.md，输入流见 specs/48-input-stream.md。 |
-| camera | 7 | ASK | 0 | P3/P4 | 补产品/设备/legacy 确认。 |
+| camera | 7 | ASK | 12 | P3/P4 | `camera.exposure` 已生成 VM33 PRO 的 12 个逐项方法。其余 camera 草案继续评审。 |
 | capability | 1 | ASK | 0 | 待排期 | 补产品/设备/legacy 确认。 |
 | device | 6 | ASK | 6 | P1 | `device.info`、`device.enrollment` 已进入 generated；继续补 `device.childDevice` 等通用底座确认。 |
 | diagnostic | 10 | ASK | 0 | P5 | 补产品/设备/legacy 确认。 |
@@ -50,7 +50,7 @@
 | P2 | `video.framing` | 22 条，主要来自 AXDP，少量 VM33 | 草案已存在，未进入 generated | 紧跟 P1 生成。framing mode 是 legacy 高频控制项，也会影响 camera tracking、布局和画面输出的语义边界。 |
 | P2b | `output.layout` / `video.layout` | 28 条，`output.layout` 20 条、`video.layout` 8 条 | 草案已存在，未进入 generated | 原始优先级清单未单列，但 legacy 覆盖高。若近期要做输出画面、拼接、多画面或分屏，建议插在 P2 后、camera 控制前。 |
 | P3 | `camera.focus`、`camera.zoom`、`camera.ptz` | 20 条，覆盖 AXDP / VM33 | 草案已存在，未进入 generated | 按同一 camera control 批次采纳。focus 和 zoom 命中多，PTZ 条目少但和控制体验强相关，适合一起确认 schema 与状态事件。 |
-| P4 | `camera.image`、`camera.exposure`、`camera.calibration`、`camera.whiteBalance` | 12 条直接归类；VM33 Camera 配置另有 whiteBalance 字段线索 | 草案已存在，未进入 generated；`camera.image` 有低置信度拆分问题 | 先补 VM33 Camera 配置字段，再采纳 image/exposure/calibration；whiteBalance 当前分类 CSV 没有直接命中，建议随 camera 配置批次保留，但放在本批次后段确认。 |
+| P4 | `camera.image`、`camera.exposure`、`camera.calibration`、`camera.whiteBalance` | 12 条直接归类；VM33 Camera 配置另有 whiteBalance 字段线索 | VM33 PRO 的曝光方法已生成。其他草案待采纳。 | 补充 VM33 Camera 配置字段，继续评审图像、通用曝光、校准和白平衡。 |
 | P5 | `diagnostic.*` 产测：`diagnostic.networkTest`、`diagnostic.manufacturing`、`diagnostic.selfTest`、`diagnostic.audioTest`、`diagnostic.inputTest`、`diagnostic.storageTest`、`diagnostic.videoTest`、`diagnostic.kvmTest` | 33 条，覆盖 AXDP / Rooms / VM33 | 草案已存在，未进入 generated | 面向工厂和维修闭环，建议在用户侧 camera / video 基础能力之后生成；如果产线接入排期更早，可把 `diagnostic.manufacturing` 与 `diagnostic.networkTest` 提前成 P3b。 |
 | P6 | AXTP core / `axtpctl` | 不属于 legacy business 分类；core 已在 `contract/registry/core/**`、`contract/registry/schema/**`、`contract/registry/error/**` 和 generated 中存在 | Core 已生成；`axtpctl` 属于工具/SDK 跟随项 | 不作为普通业务草案插队。每完成一批业务生成后，再让 `axtpctl` 命令、测试向量和 runtime 示例跟随 generated 事实更新。 |
 | P7 | `room.*` / `signage.*` / enrollment / appearance：`room.source`、`room.layout`、`room.schedule`、`room.participant`、`signage.playlist`、`signage.playback`、`device.enrollment`、`software.config` | 28 条，主要来自 Rooms / Signage / VM33 | 草案已存在，未进入 generated | 放后面生成。它们更偏产品场景和应用层编排；若 Rooms 业务先启动，可单独把 `room.source` 提前，因为它有 11 条 legacy 命中。原 `device.binding` 已收敛为 `device.enrollment`，原 `device.appearance` 已合并到 `software.config`。 |

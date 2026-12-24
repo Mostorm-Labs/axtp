@@ -113,6 +113,17 @@
       "idHex": "0x0501"
     },
     {
+      "id": 1793,
+      "name": "camera.exposure",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Supports individual camera exposure operations. Supported methods are reported through the standard method discovery mechanism.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "type": "bool",
+      "idHex": "0x0701"
+    },
+    {
       "id": 2049,
       "name": "video.stream",
       "domain": "video",
