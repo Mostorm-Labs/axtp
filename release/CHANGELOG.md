@@ -4,6 +4,47 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## spec/v0.28.0
+
+### Protocol
+
+- Adds six independent WebSocket get/set pairs for VM33 PRO exposure
+  mode, ISO, shutter time, exposure compensation, exposure lock and
+  face-priority metering.
+- The device checks the current exposure mode and switch state before
+  committing a write. The App reads each configuration value from the
+  device and shows `N/A` for an item it cannot read.
+
+### Registry
+
+- Adds the optional `camera.exposure` capability (0x0701) and 12 draft
+  methods (0x070D–0x0718, bit offsets 0–11).
+- Reuses existing AXTP error codes for unavailable operations, invalid
+  arguments, out-of-range values and conflicting device state.
+
+### Schemas
+
+- Adds five single-value schemas. Shutter time is encoded as the
+  integer denominator of a reciprocal second. Setters return `Empty`
+  on success and getters return the device value.
+
+### Conformance
+
+- Refreshes the generated protocol snapshots and validates the registry,
+  Protocol IR, generated references, and existing conformance suite.
+
+### Migration
+
+- Existing VM33 devices continue to use their legacy commands. Consumers
+  adding support can pin this spec tag and its resolved commit.
+
+### Runtime Impact
+
+- App and device use `AXTP-WS-JSON` for per-item requests. The App reads
+  back affected values after writes. Firmware enforces the automatic
+  exposure switch interlock and decides the values to retain across
+  exposure mode changes.
+
 ## spec/v0.27.0
 
 ### Protocol
