@@ -7,7 +7,9 @@
 
 本文根据 camera image settings 业务需求，梳理 App / Host 加载图像参数能力、读取配置、编辑并保存 image / exposure / white balance 设置、恢复默认和接收配置变化的 AXTP 交互流程。
 
-本文不是最终协议事实源。当前 generated 协议没有 `camera.image`、`camera.exposure`、`camera.whiteBalance` 的业务 method / event；相关能力仍处于 `workspace/protocol/camera/**` 草案阶段。
+VM33 PRO 本次交付采用[第 12 节的逐项读写流程](#12-vm33-pro-曝光设置)。下方通用图像设置流程保留供其他场景参考。
+
+VM33 PRO 逐项曝光方法已纳入[生成协议](../../contract/generated/protocol.md#cameragetexposuremode)。下方通用整组配置、事件、基础图像和白平衡交互为草案。
 
 ## 0. 速读结论
 
@@ -16,7 +18,7 @@
 | Flow 目标 | 让 App / Host 能读取和设置基础图像参数、曝光/ISO/WDR/防频闪、白平衡/色温/RGB gain，并处理模式依赖和恢复默认。 |
 | 当前协议覆盖 | partial |
 | 涉及 domain.feature | `camera.image`, `camera.exposure`, `camera.whiteBalance` |
-| 已有 adopted/generated | AXTP session/RPC envelope、core errors；无 generated camera image settings 业务方法。 |
+| 已有 adopted/generated | AXTP session/RPC envelope、core errors，以及第 12 节的 VM33 PRO 逐项曝光方法。 |
 | 缺口 | 三个 camera 配置草案需要补能力字段、模式依赖、单位/范围、partial update、reset 和事件 payload。 |
 | 是否需要新增协议草案 | no，已有 camera 草案；需要后续修订/采纳。 |
 | 是否涉及 Legacy | yes |
@@ -192,3 +194,128 @@ sequenceDiagram
 | ISO/gain/shutter/EV 的单位和范围是什么？ | firmware/protocol | Firmware | REVIEW-ASK | 修订 `camera.exposure` 草案。 |
 | 白平衡手动控制采用色温还是 RGB gain？ | firmware/product | Firmware/Product | REVIEW-ASK | 修订 `camera.whiteBalance` 草案。 |
 | VM33 Camera 配置如何拆分？ | legacy/protocol | Architecture | REVIEW-ASK | 补 legacy mapping。 |
+
+## 12. VM33 PRO 曝光设置
+
+### 12.1 速读结论
+
+| 项目 | 内容 |
+|---|---|
+| 流程目标 | 用户在 App 中读取和调整 VM33 PRO 的曝光设置，按设备返回的模式与开关状态更新控件。 |
+| 状态 / 总体协议覆盖 | generated / complete。六条 get 和六条 set 已生成。 |
+| 涉及的业务能力 | `camera.exposure`。 |
+| 复用的合同 | `AXTP-WS-JSON`、RPC 会话与请求响应、逐项曝光方法。 |
+| 待确认 | 恢复默认按钮的作用范围，以及 App 的重连与未知状态处理。 |
+| Legacy | 旧 VM33 数据供追溯，本次通过 AXTP 直连设备。 |
+| STREAM | 本次使用 WebSocket RPC。 |
+| 下一阶段 | App 与固件按生成协议实现并验证逐项读写。 |
+
+### 12.2 来源、控件与参与方
+
+业务规则、完整 ISO 和快门档位来自 [VM33 PRO 曝光业务需求](../business/camera-image-settings.md#vm33-pro-曝光设置)及其四张截图。旧 VM33 的曝光模式、快门档位及补偿标度仅用于追溯差异，VM33 PRO 新业务走 AXTP。[旧 VM33 证据](../legacy-migration/evidence/VM33协议文档.md) · [VM33 迁移计划](../legacy-migration/plans/vm33-protocol-migration-plan.md)
+
+| 控件 | 截图及业务规则 | 所需交互 |
+|---|---|---|
+| 曝光模式下拉框 | 图一为手动，图四为自动。 | 单项读取与切换。 |
+| ISO 下拉框 | 图二给出 16 档。手动模式可编辑，自动模式置灰。 | 单项读取与设置 ISO。 |
+| 快门下拉框 | 图三给出 25 档曝光时间。手动模式可编辑，自动模式置灰。 | 单项读取与设置快门。 |
+| 曝光补偿滑条 | 图四在人脸优先测光开启时仍可调。业务取值为 0–100 的整数。 | 单项读取与设置补偿。 |
+| 曝光锁定开关 | 图四在人脸优先测光开启时置灰。取值为 0 或 1。 | 单项读取与切换锁定。 |
+| 人脸优先测光开关 | 图四展示开启状态。取值为 0 或 1。 | 单项读取与切换测光。 |
+| 抗频闪及恢复默认 | 图一和图四均可见。抗频闪在本次交付范围外，恢复默认按钮对这六项的影响待确认。 | 本流程仅安排六项读写。 |
+
+用户在 App 中操作控件。App 发起单项请求、展示 get 结果并维护控件可编辑状态。设备作为 AXTP 服务端，管理默认值、切换模式后的值和保留策略，按当时的设备状态校验 set，并提供各项 get 结果。固件版本暂不作为本流程的条件。
+
+### 12.3 状态和可编辑项
+
+下表只约束设置操作。各项 get 独立读取，以设备响应为准。曝光模式可在自动、手动之间单独切换。
+
+| 已读到的设备状态 | 可编辑项 | 状态变化后的回读 |
+|---|---|---|
+| 手动 | ISO 和快门。 | 切换模式后逐项刷新六项。 |
+| 自动，两个开关均关闭 | 曝光补偿，开启任一个开关。 | 改动任一开关后逐项刷新两个开关与曝光补偿。 |
+| 自动，曝光锁定开启 | 关闭曝光锁定。 | 关闭后逐项刷新两个开关与曝光补偿，再计算可编辑项。 |
+| 自动，人脸优先测光开启 | 曝光补偿，关闭人脸优先测光。 | 关闭后逐项刷新两个开关与曝光补偿，再计算可编辑项。 |
+| 单项读取失败 | 失败项显示 `N/A`。若模式或开关状态未知，暂缓依赖该状态的编辑（`[REVIEW-DRAFT]`）。 | 后续该项 get 成功时恢复设备值并重新计算相关控件状态。 |
+
+### 12.4 端到端交互
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant App
+    participant Device as VM33 PRO
+    User->>App: 打开曝光设置
+    opt WebSocket 会话未就绪
+        App->>Device: 建立 AXTP-WS-JSON 连接
+        Device-->>App: Hello
+        App->>Device: Identify
+        Device-->>App: Identified
+    end
+    loop 六个配置项分别读取
+        App->>Device: 当前项的 get
+        Device-->>App: 当前项值或读取错误
+        App->>App: 显示设备值或 N/A
+    end
+    User->>App: 编辑一个配置项
+    App->>App: 按读到的状态和合法取值校验
+    App->>Device: 当前项的 set，提交目标值
+    Device-->>App: 单项操作结果
+    loop 回读该项及受影响的配置项
+        App->>Device: 对应项的 get
+        Device-->>App: 设备值或读取错误
+        App->>App: 更新回显与控件可编辑状态
+    end
+```
+
+| 步骤 | 参与方 | 前置条件与操作 | 请求 / 响应要点 | 覆盖 | 失败路径 |
+|---:|---|---|---|---|---|
+| 1 | App、设备 | 复用已就绪的 WebSocket 会话，或建立会话至 `APP_READY`。 | 通用 Hello、Identify、Identified。 | generated | 会话不可用时无业务 RPC，读不到的项目显示 `N/A`。 |
+| 2 | App、设备 | 页面打开时分别读取六项，单项失败后继续处理其余项。 | 每条 get 对应一个配置项。成功取得该项设备值。 | generated | 仅失败项显示 `N/A`。 |
+| 3 | 用户、App | 按已读到的模式和开关状态编辑一项。 | 本地计算可编辑性并校验取值。 | local-only | 当前不可写或取值不合法时不提交。 |
+| 4 | App、设备 | 发送一条 set，设备按处理请求时的实际状态校验。 | 请求携带该项的目标值。响应给出本次操作结果。 | generated | 越界或状态冲突时，该项写入不得生效。结果不明时以后续 get 核对。 |
+| 5 | App、设备 | 按第 12.3 节回读。ISO、快门、曝光补偿的单项更新读回本项。 | 各 get 独立返回值或失败。 | generated / local-only | App 回显仅取自 get，读取失败的项目显示 `N/A`。 |
+| 6 | App、设备 | 会话恢复且页面仍打开时，再次逐项读取六项（`[REVIEW-DRAFT]`）。 | 复用通用会话与相同的六条 get。 | generated / local-only | 单项失败按步骤 2 处理。 |
+
+### 12.5 状态更新与事件
+
+| 变化 | App 的处理 | 协议依赖 |
+|---|---|---|
+| 用户切换曝光模式 | 根据六项 get 更新实际值并重新计算可编辑项。 | 模式 set 和各项 get。 |
+| 用户切换任一自动模式开关 | 回读两个开关和曝光补偿，根据当前值更新控件。 | 对应开关 set 和三项 get。 |
+| 读取失败或写入结果不明 | 获取失败的项目显示 `N/A`。会话可用时按受影响项读回设备状态。 | 单项 get 和通用 RPC 失败语义。 |
+
+本次交付的页面同步使用上述回读流程，曝光变化事件和周期轮询不作为前置条件。
+
+### 12.6 协议覆盖与后续路由
+
+| 需求 | 覆盖 | 证据与下一步 |
+|---|---|---|
+| WebSocket 直连、会话和 RPC 响应 | generated | 复用 `AXTP-WS-JSON` 和通用 RPC。[生成协议](../../contract/generated/protocol.md) · [核心规范](../../specs/20-core.md#transport-profile-传输配置) |
+| 曝光模式、ISO、快门、曝光补偿 | generated | 各项有独立 get 和 set，快门值使用秒数的整数分母。[生成协议](../../contract/generated/protocol.md#cameragetexposuremode) |
+| 曝光锁定、人脸优先测光 | generated | 各项有独立 get 和 set，设备按当前模式和实际开关状态校验写入。[生成协议](../../contract/generated/protocol.md#camerasetexposurelock) |
+| 非法取值、当前状态不可写、无法取得单项值 | generated | 复用现有错误码，各方法声明适用错误。[生成协议](../../contract/generated/protocol.md#cameragetexposuremode) |
+| 控件置灰和 `N/A` 回显 | local-only | App 按模式和开关的 get 结果处理。 |
+
+App 和固件以生成协议中的方法名、schema 和错误语义为实现依据。
+
+### 12.7 验收用例
+
+| Given | When | Then | 验证依据 |
+|---|---|---|---|
+| 曝光页可访问，六项设备值可读 | App 加载该页 | 六项分别调用 get，逐项回显设备值。 | 六条 get。 |
+| 六项中仅快门 get 失败 | App 加载或刷新 | 快门显示 `N/A`，其余五项显示各自读取值。 | 单项 get 失败及 App 回显。 |
+| 设备支持两种曝光模式 | 切换到手动，再切回自动 | 每次切换仅发送模式 set，六项逐项回读，可编辑项随设备状态更新。 | 模式 set 和六条 get。 |
+| 设备处于手动模式 | 分别提交合法 ISO 和快门，再尝试写曝光补偿或任一开关 | 两个有效 set 逐项生效。三个自动专用项的写入均不得生效。 | 五项单独写入，get 读回。 |
+| 设备处于手动模式 | 提交档位表以外的 ISO 或快门 | 设备拒绝写入。 | ISO 和快门取值校验。 |
+| 设备处于自动模式，两个开关均关闭 | 分别设置曝光补偿 0、100、越界值和小数，并尝试设置 ISO 或快门 | 0 和 100 可写，其余列出的写入被拒绝。 | 曝光补偿边界及设备状态校验。 |
+| 自动模式，两个开关均关闭 | 开启曝光锁定，尝试写补偿或人脸优先测光，然后关闭锁定 | 锁定开启时两项均不可写，关闭后按读回状态恢复可编辑项。 | 曝光锁定 set，三个相关 get。 |
+| 自动模式，两个开关均关闭 | 开启人脸优先测光，再分别尝试写补偿和曝光锁定 | 补偿可写，锁定写入被拒绝。两个开关各自拒绝 0 和 1 以外的值。 | 两个开关和补偿的单项 set/get。 |
+| 设备状态在 App 读取后改变 | App 提交旧状态下可用、设备当前状态下不可写的操作 | 设备按当前状态拒绝写入。App 按回读结果更新。 | 设备状态校验与单项读回。 |
+
+### 12.8 待确认事项
+
+| 事项 | 影响 | 负责人 | 状态 | 下一步 |
+|---|---|---|---|---|
+| 截图中的「恢复图像默认设置」是否也重置这六项？ | 现有按钮的影响范围。 | 产品、固件 | `[REVIEW-ASK]` | 按业务需求单独确认，先推进六项读写。 |
+| 依赖状态读取失败时暂缓编辑，以及重连后页面自动回读。 | App 控件状态和刷新时机。 | App、产品 | `[REVIEW-DRAFT]` | 按本流程方案评审。 |

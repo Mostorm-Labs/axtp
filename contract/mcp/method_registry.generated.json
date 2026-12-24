@@ -746,6 +746,326 @@
       "idHex": "0x0508"
     },
     {
+      "id": 1805,
+      "bitOffset": 0,
+      "name": "camera.getExposureMode",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read the device's current exposure mode. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureMode",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x070D"
+    },
+    {
+      "id": 1806,
+      "bitOffset": 1,
+      "name": "camera.setExposureMode",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set the exposure mode independently. On entry to automatic exposure the device MUST maintain mutual exclusion of exposure lock and face-priority metering. The device determines parameter values retained or restored on mode changes. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureMode",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT"
+      ],
+      "idHex": "0x070E"
+    },
+    {
+      "id": 1807,
+      "bitOffset": 2,
+      "name": "camera.getExposureIso",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read the current ISO value provided by the device. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureIso",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x070F"
+    },
+    {
+      "id": 1808,
+      "bitOffset": 3,
+      "name": "camera.setExposureIso",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set the ISO to one of the declared ISO steps. This operation is supported only in manual exposure mode. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureIso",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "OUT_OF_RANGE"
+      ],
+      "idHex": "0x0710"
+    },
+    {
+      "id": 1809,
+      "bitOffset": 4,
+      "name": "camera.getExposureShutter",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read the current shutter time as the denominator of a reciprocal second. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureShutter",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x0711"
+    },
+    {
+      "id": 1810,
+      "bitOffset": 5,
+      "name": "camera.setExposureShutter",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set the shutter time to one of the declared reciprocal-second steps. This operation is supported only in manual exposure mode. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureShutter",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "OUT_OF_RANGE"
+      ],
+      "idHex": "0x0712"
+    },
+    {
+      "id": 1811,
+      "bitOffset": 6,
+      "name": "camera.getExposureCompensation",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read the current exposure compensation on the device's 0 through 100 scale. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureCompensation",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x0713"
+    },
+    {
+      "id": 1812,
+      "bitOffset": 7,
+      "name": "camera.setExposureCompensation",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set exposure compensation in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. Face-priority metering does not prevent compensation changes. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureCompensation",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "OUT_OF_RANGE",
+        "INVALID_STATE"
+      ],
+      "idHex": "0x0714"
+    },
+    {
+      "id": 1813,
+      "bitOffset": 8,
+      "name": "camera.getExposureLock",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read whether exposure lock is enabled. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureSwitch",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x0715"
+    },
+    {
+      "id": 1814,
+      "bitOffset": 9,
+      "name": "camera.setExposureLock",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set exposure lock in automatic exposure mode. Return INVALID_STATE while face-priority metering is enabled. While exposure lock is enabled, compensation and face-priority metering writes are blocked. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureSwitch",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "OUT_OF_RANGE",
+        "INVALID_STATE"
+      ],
+      "idHex": "0x0716"
+    },
+    {
+      "id": 1815,
+      "bitOffset": 10,
+      "name": "camera.getFacePriorityMetering",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Read whether face-priority metering is enabled. Read availability is independent of write restrictions. Return UNAVAILABLE if the implemented operation cannot currently obtain a valid device value.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "Empty",
+      "responseSchema": "CameraExposureSwitch",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "idHex": "0x0717"
+    },
+    {
+      "id": 1816,
+      "bitOffset": 11,
+      "name": "camera.setFacePriorityMetering",
+      "domain": "camera",
+      "status": "draft",
+      "description": "Set face-priority metering in automatic exposure mode. Return INVALID_STATE while exposure lock is enabled. While face-priority metering is enabled, exposure lock writes are blocked and compensation remains writable. Check the current state and commit this individual write atomically. A rejected write leaves exposure configuration unchanged. A same-value write may succeed when writable. Success acknowledges the committed configuration; read it back with the matching get.",
+      "since": "1.0.0",
+      "deprecated": false,
+      "rpcOp": "request_response",
+      "requestSchema": "CameraExposureSwitch",
+      "responseSchema": "Empty",
+      "recommendedEncoding": [
+        "json"
+      ],
+      "capabilities": [
+        "camera.exposure"
+      ],
+      "events": [],
+      "errors": [
+        "SUCCESS",
+        "NOT_SUPPORTED",
+        "INVALID_ARGUMENT",
+        "OUT_OF_RANGE",
+        "INVALID_STATE"
+      ],
+      "idHex": "0x0718"
+    },
+    {
       "id": 2059,
       "bitOffset": 1,
       "name": "video.openStream",

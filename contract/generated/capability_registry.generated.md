@@ -12,6 +12,7 @@
 | `0x0302` | `system.scriptExecution` | system | draft | object | ScriptExecutionCapability |
 | `0x0401` | `firmware.update` | firmware | draft | object | FirmwareUpdateCapabilities |
 | `0x0501` | `stream.flowControl` | stream | draft | object | StreamFlowControlCapabilities |
+| `0x0701` | `camera.exposure` | camera | draft | bool | - |
 | `0x0801` | `video.stream` | video | draft | object | VideoStreamCapabilities |
 | `0x0901` | `audio.algorithm` | audio | stable | object | AudioAlgorithmCapability |
 | `0x0902` | `audio.stream` | audio | draft | object | AudioStreamCapabilities |
