@@ -4,29 +4,51 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
-## Unreleased
+## spec/v0.29.0
 
-### Breaking changes to the draft license plan service
+### Protocol
 
-- Rename `license.planSelfService` to `license.planService` and
-  `LicensePlanSelfServiceCapabilities` to `LicensePlanServiceCapabilities`.
-  Update capability lookups and regenerate bindings. Capability ID 0x1904,
-  method names, IDs, bit offsets and capability field IDs stay unchanged.
-  The old capability name has no alias.
+- This release makes **breaking changes to draft license self-service**.
+  A device can claim two trials. Only the second new claim requires a
+  workspace. Retrying an active trial leaves its dates and claim count intact.
+- `license.getTrialStatus` reports eligibility and the latest trial separately
+  from the display plan. Reminders cover the latest started trial even after
+  expiry, unless revoked. Each grant has a separate rolling 24-hour window.
 
-- `license.applyTrial` now returns only `outcome` and `credentialPending`.
-  A grant does not confirm credential delivery. Devices can claim twice,
-  with workspace binding required only for the second new grant.
-- `license.getCurrentPlan` returns five flat display fields. Migrate callers
-  of `planKind`, `trialClaimed` and the application response's `plan` to
-  `license.getTrialStatus` (0x1909, bit 8, `supportsTrialStatusQuery`).
-  Keep explicit nulls and use the installed credential for entitlements.
-- Expiry reminders use the latest started, non-revoked trial even after
-  expiry. Each grant has an independent rolling 24-hour window.
-- Retire removed field IDs and deprecate `LICENSE_TRIAL_ALREADY_USED`
-  (0x7006). New application errors are `LICENSE_TRIAL_EXHAUSTED` (0x700A),
-  `LICENSE_PLAN_ALREADY_ACTIVE` (0x700B) and `LICENSE_ENTITLEMENT_CONFLICT`
-  (0x700C). Upgrade both ends together before using the revised responses.
+### Registry
+
+- Rename `license.planSelfService` to `license.planService` (0x1904) with no
+  alias. Add `license.getTrialStatus` (0x1909, bit offset 8) and optional
+  `supportsTrialStatusQuery` (field 0x04). Existing method IDs and offsets stay fixed.
+- Deprecate `LICENSE_TRIAL_ALREADY_USED` (0x7006). Add `LICENSE_TRIAL_EXHAUSTED`
+  (0x700A), `LICENSE_PLAN_ALREADY_ACTIVE` (0x700B) and `LICENSE_ENTITLEMENT_CONFLICT`
+  (0x700C).
+
+### Schemas
+
+- Rename `LicensePlanSelfServiceCapabilities` to `LicensePlanServiceCapabilities`.
+  Add `GetTrialStatusResult`, `LicenseTrialPlan` and `LicenseTrialDuration`.
+- `ApplyTrialResult` contains only `outcome` and `credentialPending`.
+  `GetCurrentPlanResult` has five flat display fields. Reserve all removed
+  field IDs, including `planKind` in `LicensePlanSummary`.
+
+### Conformance
+
+- Expand license coverage to 22 cases covering concurrent claims, credential
+  confirmation, reminder eligibility, explicit nulls and raw request validation.
+
+### Migration
+
+- Replace reads of `trialClaimed` and the application response's `plan` with
+  `license.getTrialStatus`. Use `license.getCurrentPlan` for display and the
+  installed credential for entitlements. Never infer trial status from plan names.
+- Update capability lookups, preserve required nulls and handle the new errors.
+
+### Runtime Impact
+
+- Pin `spec/v0.29.0`, regenerate bindings and coordinate device and cloud
+  upgrades. A successful grant does not confirm credential delivery.
+  The core wire format and session protocol remain unchanged.
 
 ## spec/v0.28.0
 

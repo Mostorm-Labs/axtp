@@ -32,12 +32,14 @@ lastReviewed: 2026-12-24
 
 ## 3. 方法 Methods
 
-| Method | 调用类型 | ID | bitOffset | Params Schema | Result Schema | 状态 |
+### 3.0 方法速览
+
+| Method | 调用类型 | Params Schema | Result Schema | ID | bitOffset | 状态 |
 |---|---|---|---|---|---|---|
-| `license.applyTrial` | command | `0x1906` | 5 | `Empty` | `ApplyTrialResult` | draft |
-| `license.getCurrentPlan` | query | `0x1907` | 6 | `Empty` | `GetCurrentPlanResult` | draft |
-| `license.requestTrialExpiryReminder` | command | `0x1908` | 7 | `Empty` | `RequestTrialExpiryReminderResult` | draft |
-| `license.getTrialStatus` | query | `0x1909` | 8 | `Empty` | `GetTrialStatusResult` | draft |
+| `license.applyTrial` | command | `Empty` | `ApplyTrialResult` | `0x1906` | 5 | draft |
+| `license.getCurrentPlan` | query | `Empty` | `GetCurrentPlanResult` | `0x1907` | 6 | draft |
+| `license.requestTrialExpiryReminder` | command | `Empty` | `RequestTrialExpiryReminderResult` | `0x1908` | 7 | draft |
+| `license.getTrialStatus` | query | `Empty` | `GetTrialStatusResult` | `0x1909` | 8 | draft |
 
 ### 3.1 `license.applyTrial`
 
@@ -55,9 +57,13 @@ lastReviewed: 2026-12-24
 
 #### 3.1.3 d block 示例
 
+request:
+
 ```json
 {"id":101,"method":"license.applyTrial","params":{}}
 ```
+
+success:
 
 ```json
 {
@@ -95,9 +101,13 @@ lastReviewed: 2026-12-24
 
 #### 3.2.3 d block 示例
 
+request:
+
 ```json
 {"id":102,"method":"license.getCurrentPlan","params":{}}
 ```
+
+success:
 
 ```json
 {
@@ -130,9 +140,13 @@ lastReviewed: 2026-12-24
 
 #### 3.3.3 d block 示例
 
+request:
+
 ```json
 {"id":103,"method":"license.requestTrialExpiryReminder","params":{}}
 ```
+
+success:
 
 ```json
 {
@@ -192,9 +206,13 @@ lastReviewed: 2026-12-24
 
 #### 3.4.3 d block 示例
 
+request:
+
 ```json
 {"id":104,"method":"license.getTrialStatus","params":{}}
 ```
+
+success:
 
 ```json
 {
