@@ -4,6 +4,30 @@ This changelog records AXTP Spec releases published with `spec/vMAJOR.MINOR.PATC
 
 Current repository path note: conformance cases now live at the root `conformance/` directory. Older release entries may mention their historical paths.
 
+## Unreleased
+
+### Breaking changes to the draft license plan service
+
+- Rename `license.planSelfService` to `license.planService` and
+  `LicensePlanSelfServiceCapabilities` to `LicensePlanServiceCapabilities`.
+  Update capability lookups and regenerate bindings. Capability ID 0x1904,
+  method names, IDs, bit offsets and capability field IDs stay unchanged.
+  The old capability name has no alias.
+
+- `license.applyTrial` now returns only `outcome` and `credentialPending`.
+  A grant does not confirm credential delivery. Devices can claim twice,
+  with workspace binding required only for the second new grant.
+- `license.getCurrentPlan` returns five flat display fields. Migrate callers
+  of `planKind`, `trialClaimed` and the application response's `plan` to
+  `license.getTrialStatus` (0x1909, bit 8, `supportsTrialStatusQuery`).
+  Keep explicit nulls and use the installed credential for entitlements.
+- Expiry reminders use the latest started, non-revoked trial even after
+  expiry. Each grant has an independent rolling 24-hour window.
+- Retire removed field IDs and deprecate `LICENSE_TRIAL_ALREADY_USED`
+  (0x7006). New application errors are `LICENSE_TRIAL_EXHAUSTED` (0x700A),
+  `LICENSE_PLAN_ALREADY_ACTIVE` (0x700B) and `LICENSE_ENTITLEMENT_CONFLICT`
+  (0x700C). Upgrade both ends together before using the revised responses.
+
 ## spec/v0.28.0
 
 ### Protocol

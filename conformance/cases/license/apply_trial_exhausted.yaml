@@ -1,0 +1,67 @@
+id: license.apply_trial_exhausted
+title: Both claims used and latest expired at the evaluation instant
+since: spec/v0.29.0
+level: license
+profiles: [license]
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.applyTrial
+  business_precondition: Two grants, the second ended at 2026-12-24T08:00:00Z after unbinding. The target still exists.
+
+steps:
+  - id: call_108
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 108, method: license.getTrialStatus, params: {}}
+  - id: reply_108
+    responseTo: call_108
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 108
+          status: {ok: true, code: 0}
+          result:
+            maxClaims: 2
+            claimedCount: 2
+            remainingClaims: 0
+            status: "EXHAUSTED"
+            latestTrialStatus: "EXPIRED"
+            trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+            activeTrial: null
+            evaluatedAt: "2026-12-24T08:00:00Z"
+  - id: call_109
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 109, method: license.applyTrial, params: {}}
+  - id: reply_109
+    responseTo: call_109
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 109
+          status: {ok: false, code: 28682}
+
+assertions:
+  - EXHAUSTED takes precedence over a missing workspace and the exclusive end is already expired
+  - LICENSE_TRIAL_EXHAUSTED (0x700A) has no result and creates no grant

@@ -13528,7 +13528,10 @@
     {
       "name": "ApplyTrialResult",
       "type": "object",
-      "description": "Trial plan application result for the calling device.",
+      "description": "Only the grant outcome and independent credential synchronization state for the calling device.",
+      "retiredFieldIds": [
+        2
+      ],
       "fields": [
         {
           "id": 1,
@@ -13543,41 +13546,24 @@
           "description": "GRANTED for a new grant; ALREADY_ACTIVE for an existing valid trial whose times are unchanged."
         },
         {
-          "id": 2,
-          "name": "plan",
-          "type": "LicensePlanSummary",
-          "required": true,
-          "deprecated": false,
-          "description": "Active trial plan summary; planKind is TRIAL."
-        },
-        {
           "id": 3,
           "name": "credentialPending",
           "type": "bool",
           "required": true,
           "deprecated": false,
-          "description": "True when issuance or delivery of the credential has not yet converged."
+          "description": "True until the device validly acknowledges the latest credential matching all effective grants and its current version, as in license.registerIdentity. Queuing, sending and older receipts are insufficient. Either value is possible on a retry."
         }
       ]
     },
     {
       "name": "GetCurrentPlanResult",
       "type": "object",
-      "description": "Effective current plan and trial claim history for the calling device, without entitlement entries.",
+      "description": "Flat display view. Without an active grant all four plan fields are explicitly null. Otherwise only expiresAt may be null.",
+      "retiredFieldIds": [
+        1,
+        6
+      ],
       "fields": [
-        {
-          "id": 1,
-          "name": "planKind",
-          "type": "enum",
-          "required": true,
-          "deprecated": false,
-          "enum": [
-            "NONE",
-            "FREE",
-            "TRIAL"
-          ],
-          "description": "Effective plan, preferring an active TRIAL over an active FREE plan, otherwise NONE."
-        },
         {
           "id": 2,
           "name": "planCode",
@@ -13586,7 +13572,7 @@
           "nullable": true,
           "deprecated": false,
           "maxLength": 64,
-          "description": "Current plan code; null only for NONE."
+          "description": "Non-empty plan code or null without an active grant."
         },
         {
           "id": 3,
@@ -13596,7 +13582,7 @@
           "nullable": true,
           "deprecated": false,
           "maxLength": 200,
-          "description": "Current plan display name; null only for NONE."
+          "description": "Non-empty display name or null without an active grant."
         },
         {
           "id": 4,
@@ -13606,7 +13592,7 @@
           "nullable": true,
           "deprecated": false,
           "maxLength": 32,
-          "description": "RFC 3339 UTC second-precision effective timestamp; null only for NONE."
+          "description": "RFC 3339 UTC second-precision inclusive start or null without an active grant."
         },
         {
           "id": 5,
@@ -13616,15 +13602,7 @@
           "nullable": true,
           "deprecated": false,
           "maxLength": 32,
-          "description": "RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE or NONE, distinguished by planKind."
-        },
-        {
-          "id": 6,
-          "name": "trialClaimed",
-          "type": "bool",
-          "required": true,
-          "deprecated": false,
-          "description": "Whether the device has ever received a trial, including expired and revoked trials."
+          "description": "RFC 3339 UTC second-precision exclusive end or null for a perpetual grant or no grant."
         },
         {
           "id": 7,
@@ -13638,21 +13616,164 @@
       ]
     },
     {
-      "name": "LicensePlanSummary",
+      "name": "GetTrialStatusResult",
       "type": "object",
-      "description": "Summary of an active plan.",
+      "description": "Trial history is independent of the display plan. All fields are required, including explicit nulls.",
       "fields": [
         {
           "id": 1,
-          "name": "planKind",
+          "name": "maxClaims",
+          "type": "uint8",
+          "required": true,
+          "deprecated": false,
+          "min": 2,
+          "max": 2
+        },
+        {
+          "id": 2,
+          "name": "claimedCount",
+          "type": "uint8",
+          "required": true,
+          "deprecated": false,
+          "min": 0,
+          "max": 2,
+          "description": "Successful trial claims including expired and revoked grants. Excludes manual and automatic grants."
+        },
+        {
+          "id": 3,
+          "name": "remainingClaims",
+          "type": "uint8",
+          "required": true,
+          "deprecated": false,
+          "min": 0,
+          "max": 2,
+          "description": "maxClaims minus claimedCount, independent of present eligibility."
+        },
+        {
+          "id": 4,
+          "name": "status",
           "type": "enum",
           "required": true,
           "deprecated": false,
           "enum": [
-            "FREE",
-            "TRIAL"
+            "ACTIVE",
+            "EXHAUSTED",
+            "UNAVAILABLE",
+            "PLAN_ALREADY_ACTIVE",
+            "WORKSPACE_REQUIRED",
+            "AVAILABLE"
+          ],
+          "description": "Return the first matching status in enum order — active trial, both claims used, missing or unissuable target, active target from another source, second claim without a workspace, otherwise eligible."
+        },
+        {
+          "id": 5,
+          "name": "latestTrialStatus",
+          "type": "enum",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "enum": [
+            "ACTIVE",
+            "EXPIRED",
+            "REVOKED"
+          ],
+          "description": "Latest successful trial by claim order or null if never claimed. Revocation overrides expiry. Never fall back."
+        },
+        {
+          "id": 6,
+          "name": "trialPlan",
+          "type": "LicenseTrialPlan",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "description": "Current configured trial target or null if none, independent of the active trial."
+        },
+        {
+          "id": 7,
+          "name": "activeTrial",
+          "type": "LicensePlanSummary",
+          "required": true,
+          "nullable": true,
+          "deprecated": false,
+          "description": "Present with non-null expiry exactly when status and latestTrialStatus are both ACTIVE, otherwise null."
+        },
+        {
+          "id": 8,
+          "name": "evaluatedAt",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 32,
+          "description": "RFC 3339 UTC second-precision server evaluation timestamp for the entire result."
+        }
+      ]
+    },
+    {
+      "name": "LicenseTrialPlan",
+      "type": "object",
+      "fields": [
+        {
+          "id": 1,
+          "name": "planCode",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 64,
+          "description": "Non-empty target plan code."
+        },
+        {
+          "id": 2,
+          "name": "planName",
+          "type": "string",
+          "required": true,
+          "deprecated": false,
+          "maxLength": 200,
+          "description": "Non-empty target plan name."
+        },
+        {
+          "id": 3,
+          "name": "duration",
+          "type": "LicenseTrialDuration",
+          "required": true,
+          "deprecated": false
+        }
+      ]
+    },
+    {
+      "name": "LicenseTrialDuration",
+      "type": "object",
+      "description": "UTC calendar months and years clamp to the last day of the target month. The server's actual expiry is authoritative.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "unit",
+          "type": "enum",
+          "required": true,
+          "deprecated": false,
+          "enum": [
+            "DAY",
+            "MONTH",
+            "YEAR"
           ]
         },
+        {
+          "id": 2,
+          "name": "value",
+          "type": "uint32",
+          "required": true,
+          "deprecated": false,
+          "min": 1
+        }
+      ]
+    },
+    {
+      "name": "LicensePlanSummary",
+      "type": "object",
+      "description": "Active grant with a non-empty code and display name.",
+      "retiredFieldIds": [
+        1
+      ],
+      "fields": [
         {
           "id": 2,
           "name": "planCode",
@@ -13676,7 +13797,7 @@
           "required": true,
           "deprecated": false,
           "maxLength": 32,
-          "description": "RFC 3339 UTC second-precision effective timestamp."
+          "description": "RFC 3339 UTC second-precision inclusive start."
         },
         {
           "id": 5,
@@ -13686,14 +13807,14 @@
           "nullable": true,
           "deprecated": false,
           "maxLength": 32,
-          "description": "RFC 3339 UTC second-precision expiration timestamp for TRIAL; null for perpetual FREE."
+          "description": "RFC 3339 UTC second-precision exclusive end. Null only for perpetual grants, never for activeTrial."
         }
       ]
     },
     {
-      "name": "LicensePlanSelfServiceCapabilities",
+      "name": "LicensePlanServiceCapabilities",
       "type": "object",
-      "description": "Device-side declaration of local plan self-service support.",
+      "description": "Device-side declaration of local plan service support.",
       "fields": [
         {
           "id": 1,
@@ -13716,6 +13837,14 @@
           "required": false,
           "deprecated": false,
           "description": "Device supports user-initiated trial expiry reminders. Absence means unsupported."
+        },
+        {
+          "id": 4,
+          "name": "supportsTrialStatusQuery",
+          "type": "bool",
+          "required": false,
+          "deprecated": false,
+          "description": "Device supports license.getTrialStatus independently of plan display. Absence means unsupported."
         }
       ]
     },

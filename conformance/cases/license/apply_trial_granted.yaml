@@ -1,9 +1,8 @@
 id: license.apply_trial_granted
-title: first applyTrial is granted for three UTC calendar months with credential pending
-since: spec/v0.25.0
+title: First grant without a workspace followed by a read-only trial query
+since: spec/v0.29.0
 level: license
-profiles:
-  - license
+profiles: [license]
 
 given:
   transport: AXTP-WS-CLOUD-REVERSE JSON channel
@@ -11,53 +10,62 @@ given:
   logical_roles:
     device: logical_server at ep-device-001
     cloud: logical_client at ep-cloud-license-001
-  trusted_device_binding: session sid is bound to trusted device dev-001, which is bound to a workspace
+  trusted_device_binding: session sid is bound to trusted device dev-001
   system_under_test: cloud
   method: license.applyTrial
-  business_precondition: dev-001 has never claimed its lifetime trial and the trial plan entry is available; credential issuance runs asynchronously after acceptance
+  business_precondition: First claim at 2026-12-01T00:00:00Z without a workspace. The configured duration is 30 days and issuance is asynchronous.
 
 steps:
-  - id: apply_request
+  - id: call_105
     direction: server_to_client
     jsonrpc:
       sid: "12345678"
       op: REQUEST
-      m:
-        src: ep-device-001
-        dst: ep-cloud-license-001
-      d:
-        id: 105
-        method: license.applyTrial
-        params: {}
-
-  - id: apply_response
-    responseTo: apply_request
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 105, method: license.applyTrial, params: {}}
+  - id: reply_105
+    responseTo: call_105
     direction: client_to_server
     expect:
       jsonrpc:
         sid: "12345678"
         op: REQUEST_RESPONSE
-        m:
-          src: ep-cloud-license-001
-          dst: ep-device-001
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
         d:
           id: 105
-          status:
-            ok: true
-            code: 0
+          status: {ok: true, code: 0}
           result:
-            outcome: GRANTED
-            plan:
-              planKind: TRIAL
-              planCode: trial-3m
-              planName: Trial 3 Calendar Months
-              effectiveAt: "2026-03-15T08:00:00Z"
-              expiresAt: "2026-06-15T08:00:00Z"
+            outcome: "GRANTED"
             credentialPending: true
+  - id: call_106
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 106, method: license.getTrialStatus}
+  - id: reply_106
+    responseTo: call_106
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 106
+          status: {ok: true, code: 0}
+          result:
+            maxClaims: 2
+            claimedCount: 1
+            remainingClaims: 1
+            status: "ACTIVE"
+            latestTrialStatus: "ACTIVE"
+            trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+            activeTrial: {"planCode":"professional","planName":"专业版","effectiveAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-31T00:00:00Z"}
+            evaluatedAt: "2026-12-01T00:00:00Z"
 
 assertions:
-  - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
-  - apply_response.d.status.ok is true and apply_response.d.status.code == 0
-  - apply_response.d.result.outcome == GRANTED and apply_response.d.result.plan.planKind == TRIAL
-  - apply_response.d.result.plan.expiresAt == apply_response.d.result.plan.effectiveAt plus 3 UTC calendar months with time-of-day preserved
-  - apply_response.d.result.credentialPending is true because credential issuance or delivery has not converged; convergence later happens via existing deliverCredential or reconcile
+  - Only outcome and credentialPending are returned on grant, without a plan, count or timestamps
+  - The inclusive start is active immediately, with one claim left and no workspace requirement for the first claim
+  - The query does not reserve or consume a claim

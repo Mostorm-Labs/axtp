@@ -28,7 +28,7 @@ lastReviewed: 2026-11-29
 
 | 项目 | 内容 |
 |---|---|
-| 这个能力做什么 | 设备经云反连通道识别成功后向平台注册设备主体（幂等），返回注册结果与未收敛标志；注册不再触发授权签发——授权签发由设备上线的免费套餐评估与试用受理驱动（套餐自助见 `license.planSelfService` 草案）。 |
+| 这个能力做什么 | 设备经云反连通道识别成功后向平台注册设备主体（幂等），返回注册结果与未收敛标志；注册不再触发授权签发——授权签发由设备上线的免费套餐评估与试用受理驱动（套餐自助见 `license.planService` 草案）。 |
 | 当前状态 | generated（已写入 registry 并刷新到 generated 产物；2026-12-15 套餐自助修订已采纳落地） |
 | 是否可直接实现 | 是。正式实现合同以 `contract/protocol/axtp.protocol.yaml` / `contract/generated/**` 为准。 |
 | 主要交互 | RPC（设备→云调用；零自定义事件） |
@@ -41,7 +41,7 @@ lastReviewed: 2026-11-29
 
 设备（接收桥 + 设备侧身份模块）经 `AXTP-WS-CLOUD-REVERSE` 通道反连、会话识别成功（`device.getInfo` 双态自报：未注册设备自报 identity_value〔128 位小写 hex P-256 公钥〕/ 已注册设备自报平台分配 deviceId）后，主动调用本方法完成设备主体注册。平台从连接上下文采纳自报值登记主体并（首次）**分配 deviceId**，返回注册结果与未收敛标志。**注册不触发授权签发**（2026-12-15 起）：设备上线触发云端免费套餐评估，授权签发由套餐状态（免费评估 / 试用受理）异步驱动，凭证经 `license.deliverCredential` 推送或后续 `license.reconcile` 取得。注册与工作空间归属解耦、与授权签发为独立记录的事实。2026-12-15 起本方法声明上行限频 `BUSY`（阈值部署确定），并移除已废弃 `0x7004` 的错误声明（历史兼容见 §8）。
 
-公共 RPC envelope、错误约定与 schema 展开遵循 [Protocol Draft Conventions](../draft-conventions.md)。业务场景与协议覆盖分析见 [license-entitlement-lifecycle flow](../../flows/license-entitlement-lifecycle.md)；接口素材来源：上游业务规格（设备权益授权系统，平台侧特性规格）的设备通道方法契约；2026-12-15 修订素材来源：同期确认的套餐自助设计（`license.planSelfService` 草案）。
+公共 RPC envelope、错误约定与 schema 展开遵循 [Protocol Draft Conventions](../draft-conventions.md)。业务场景与协议覆盖分析见 [license-entitlement-lifecycle flow](../../flows/license-entitlement-lifecycle.md)；接口素材来源：上游业务规格（设备权益授权系统，平台侧特性规格）的设备通道方法契约；2026-12-15 修订素材来源：同期确认的套餐自助设计（`license.planService` 草案）。
 
 > 方向术语：本文以「设备→云」描述调用方向。cloud-reverse 通道中设备为逻辑服务端（`contract/protocol/axtp.protocol.yaml:164-169`），设备→云调用为逻辑服务端发起的反向 Request；SDK 实装角色模型存在待裁决矛盾（flow OQ-1），方向建模见 §11。
 
@@ -50,7 +50,7 @@ lastReviewed: 2026-11-29
 | 类型 | 内容 |
 |---|---|
 | 包含 | 设备主体注册（幂等、采纳连接身份）、注册状态返回（REGISTERED / EXISTING）、未收敛标志（credentialPending）。 |
-| 不包含 | 授权签发触发（2026-12-15 起由上线免费套餐评估与试用受理驱动，评估/试用语义归 `license.planSelfService`，签发链路为平台内部）；凭证下发与回执（归 `license.credentialDelivery`）；对账与版本探测（归 `license.reconciliation`）；吊销与设备禁用/启用（平台内部与管理面操作，非协议面；设备级吊销为终态，管理面无恢复操作，平台也不提供设备间凭证迁移）。 |
+| 不包含 | 授权签发触发（2026-12-15 起由上线免费套餐评估与试用受理驱动，评估/试用语义归 `license.planService`，签发链路为平台内部）；凭证下发与回执（归 `license.credentialDelivery`）；对账与版本探测（归 `license.reconciliation`）；吊销与设备禁用/启用（平台内部与管理面操作，非协议面；设备级吊销为终态，管理面无恢复操作，平台也不提供设备间凭证迁移）。 |
 | 数据面 | 所有操作均通过 RPC method 完成；本 feature 不定义 STREAM。 |
 
 ## 3. 方法 Methods
@@ -156,7 +156,7 @@ error（自报值双态格式均不匹配——终态错误示意）:
 - 自报 deviceId 形态但平台不存在该设备（本地保存的注册引用陈旧或伪造，例如平台数据库重建过）→ 0x7001；设备 MUST 丢弃本地保存的 deviceId 引用、改以 identity_value 重新注册，MUST NOT 因此重建本地身份（重建身份即成为一台新设备，原凭证全部无法安装）。
 - 注册幂等仅约束主体唯一（一 identity_value / deviceId 至多映射一个设备主体）；注册不触发任何授权签发（2026-12-15 起），签发由设备上线的免费套餐评估与试用受理驱动并自带幂等键（重放无害）。
 - 权威态已吊销（REVOKED，设备级吊销）的主体重连注册：EXISTING 幂等命中，不恢复任何授权；设备级吊销为终态，管理面没有恢复操作（仅吊销单条授权时授权链与绑定不动，恢复权利需重新手动签发，会新建一条授权）。
-- 注册不携带、也不推断工作空间归属；license 域零工作空间信息（试用申请等工作空间约束归 `license.planSelfService` 草案）。
+- 注册不携带、也不推断工作空间归属；license 域零工作空间信息（试用申请等工作空间约束归 `license.planService` 草案）。
 - 上行限频：每设备注册调用频次超过部署设定阈值时返回可重试 `BUSY`（0x0005）；阈值由部署确定，限频拒绝不改变授权或交付状态。
 
 ## 4. 事件 Events
@@ -208,8 +208,8 @@ Capability name（候选）: `license.registration`。`[REVIEW-DRAFT]`
 | 候选码（上游提案） | 处置 | 理由 |
 |---|---|---|
 | `LICENSE_NOT_ENTITLED`（上游候选编号 0x7004） | 不注册 | 正常流不出现（无有效授权时不会到达方法语义层）。0x7004 已于 2026-11-29 分配给 `LICENSE_DEVICE_DISABLED`；该候选如需表达须另行提案取新码位。 |
-| `LICENSE_RATE_LIMITED`（0x7005） | 不注册；**0x7005 预留已于 2026-12-15 解除**——该码位已由 `license.planSelfService` 启用为 `LICENSE_DEVICE_NOT_BOUND`（已采纳） | 上游定案 D2S responder 不加独立限流（千级设备并发上线为合法场景，重放幂等无危害）；五个上行方法（`registerIdentity` / `reportReceipt` / `reconcile` / `applyTrial` / `getCurrentPlan`）的上行限频由已采纳通用码 `BUSY`（0x0005，可重试）承载，阈值部署确定。 |
-| `LICENSE_INTERNAL`（0x7006） | 不注册；**0x7006 码位已由 `license.planSelfService` 启用为 `LICENSE_TRIAL_ALREADY_USED`**（已采纳，与共享 `INTERNAL_ERROR` 处置互不影响） | 复用共享 `INTERNAL_ERROR`（0x000E）。 |
+| `LICENSE_RATE_LIMITED`（0x7005） | 不注册；**0x7005 预留已于 2026-12-15 解除**——该码位已由 `license.planService` 启用为 `LICENSE_DEVICE_NOT_BOUND`（已采纳） | 上游定案 D2S responder 不加独立限流（千级设备并发上线为合法场景，重放幂等无危害）；七个上行方法（`registerIdentity` / `reportReceipt` / `reconcile` / `applyTrial` / `getCurrentPlan` / `requestTrialExpiryReminder` / `getTrialStatus`）的上行限频由已采纳通用码 `BUSY`（0x0005，可重试）承载，阈值部署确定。 |
+| `LICENSE_INTERNAL`（0x7006） | 不注册；**0x7006 码位已由 `license.planService` 启用为 `LICENSE_TRIAL_ALREADY_USED`**（2026-12-24 起废弃保留，不复用） | 复用共享 `INTERNAL_ERROR`（0x000E）。 |
 
 ## 9. Legacy 映射
 
@@ -237,8 +237,8 @@ Capability name（候选）: `license.registration`。`[REVIEW-DRAFT]`
 | cloud-reverse 角色模型矛盾（协议 IR helloSender=Device vs SDK 实装）对方向描述的影响 | spec 一致性 | 不阻塞本草案；以 flow OQ-1 裁决为准，必要时 `amend-adopted-protocol` | open（axtp 维护事项） |
 | 方法命名与上游契约一致性（`license.registerIdentity`） | 跨仓对齐 | 保持同名对齐（上游平台已按此实现） | decided（2026-11-18 用户确认）`[REVIEW-OK]` |
 | 设备主体被平台禁用时用哪个错误码表达：复用 common `PERMISSION_DENIED`（mvp，`retryable: false`）还是新增 license 专用码？ | registry / 错误语义 | **已裁决：新增 vendor 码 `LICENSE_DEVICE_DISABLED`（0x7004，`retryable: true`）**——禁用是可恢复状态，与不可重试的权限拒绝语义不同；平台侧禁用场景的返回码随之切到 0x7004。**2026-12-15 起该码废弃保留**（编号/名称/retryable 不变，状态 deprecated，新行为不再发送，接收端仍可识别历史码），三个设备方法的 errors 声明移除该码 | decided（2026-11-29 用户裁决；2026-12-15 套餐自助设计确认废弃保留）`[REVIEW-OK]` |
-| 注册是否继续作为授权签发的触发点？ | 语义 / 套餐模型 | **已裁决：否**——注册只登记主体并返回注册结果；设备上线触发云端免费套餐评估，签发由套餐状态（免费评估 / 试用受理）异步驱动（套餐查询与试用申请见 `license.planSelfService` 草案）；`credentialPending` 语义收窄为「当前凭证尚未获确认或仍有变化待签」 | decided（2026-12-15 套餐自助设计确认）`[REVIEW-OK]` |
-| 上行限频错误码：新候选 `LICENSE_RATE_LIMITED`（0x7005）还是复用通用码？ | registry / 错误语义 | **已裁决：复用通用 `BUSY`（0x0005，可重试）**——五个上行方法（`registerIdentity` / `reportReceipt` / `reconcile` / `applyTrial` / `getCurrentPlan`）声明限频；阈值部署确定；0x7005 预留解除、由 `license.planSelfService` 提案启用为 `LICENSE_DEVICE_NOT_BOUND` | decided（2026-12-15 套餐自助设计确认）`[REVIEW-OK]` |
+| 注册是否继续作为授权签发的触发点？ | 语义 / 套餐模型 | **已裁决：否**——注册只登记主体并返回注册结果；设备上线触发云端免费套餐评估，签发由套餐状态（免费评估 / 试用受理）异步驱动（套餐查询与试用申请见 `license.planService` 草案）；`credentialPending` 语义收窄为「当前凭证尚未获确认或仍有变化待签」 | decided（2026-12-15 套餐自助设计确认）`[REVIEW-OK]` |
+| 上行限频错误码：新候选 `LICENSE_RATE_LIMITED`（0x7005）还是复用通用码？ | registry / 错误语义 | **已裁决：复用通用 `BUSY`（0x0005，可重试）**——七个上行方法（`registerIdentity` / `reportReceipt` / `reconcile` / `applyTrial` / `getCurrentPlan` / `requestTrialExpiryReminder` / `getTrialStatus`）声明限频；阈值部署确定；0x7005 预留解除、由 `license.planService` 提案启用为 `LICENSE_DEVICE_NOT_BOUND` | decided（2026-12-15 套餐自助设计确认）`[REVIEW-OK]` |
 
 ## 修订记录
 
@@ -247,13 +247,13 @@ Capability name（候选）: `license.registration`。`[REVIEW-DRAFT]`
 | 2026-11-18 | 初版采纳（0x1901 / capability 0x1901 / vendor 0x7001），随 v0.19.0 生成发布。 | Stage 30 采纳。 | — |
 | 2026-11-19 | deviceId 产生方修正：设备本地产生（`dev_`+32hex、36 字符）→ **平台注册时分配**（`^axldev_[0-9a-f]{32}$`、40 字符、设备 MUST 持久化、非权威引用）；设备对外身份 = identity_value（`^[0-9a-f]{128}$` P-256 公钥）；device.getInfo 双态自报；0x7001 改双态正则 + identity_value 占用语义；`deviceIdFormat` 改双态格式声明（max_length 32→64）。 | 同步上游设备身份定案（flow OQ-7）。 | draft 状态下 breaking correction——id/fieldId/bitOffset/name/status/since 全部保持；YAML 仅改 max_length 与 description；generated 产物经 Stage 50 重新生成。 |
 | 2026-11-29 | ① `license.registerIdentity` 的 errors 改为 `[SUCCESS, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, LICENSE_DEVICE_DISABLED]`（移除平台不返回的 `INVALID_ARGUMENT`、`UNAVAILABLE`）；② 0x7001 说明扩为四情形处置语义——仅双态格式均不匹配为终态，自报 deviceId 平台未知、对账/回执 deviceId 与连接身份不一致均 MUST NOT 重建本地身份；③ 新增 vendor 错误 `LICENSE_DEVICE_DISABLED`（0x7004，`retryable: true`）承载可恢复的设备禁用；④ `credentialPending` 说明不再枚举平台内部未收敛类别；⑤ 错误示例改用已采纳数值码；⑥ 明确设备级吊销为终态、无恢复与换绑操作。 | 同步上游平台 license 实现的现行口径。 | draft 状态下修正。方法与 capability ID、bitOffset、fieldId、name、status/since 全部保持，既有错误码取值不变，仅新增 0x7004；generated 产物经 Stage 50 重新生成。 |
-| 2026-12-15 | ① 注册不再触发授权签发：签发改由设备上线的免费套餐评估与试用受理驱动（套餐查询与试用申请见新草案 `license.planSelfService`）；`credentialPending` 说明同步为「当前凭证尚未获确认或仍有变化待签」；② errors 声明目标改为 `[SUCCESS, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, BUSY]`（新增上行限频 `BUSY` 0x0005，移除 0x7004；不加 `INVALID_ARGUMENT`，params 全字段忽略语义不变）；③ `LICENSE_DEVICE_DISABLED`（0x7004）废弃保留：编号、名称与 `retryable: true` 不变，状态改 deprecated 并注明历史含义，新行为不再发送，接收端仍可识别历史码；④ 解除 0x7005「码位保留」处置：该码位由 `license.planSelfService` 提案启用为 `LICENSE_DEVICE_NOT_BOUND`（候选待采纳）。 | 2026-12-15 用户确认的套餐自助设计（设计 §§3–8）。 | 本修订随 `license.planSelfService` 提案采纳落地：registry YAML 与 generated 产物由 Stage 30/50 在采纳后更新，本草案先行记录已确认语义。方法与 capability ID、bitOffset、fieldId、name、status/since 全部保持；`LICENSE_DEVICE_DISABLED` 编号与 `retryable: true` 保持、仅状态改 deprecated。 |
+| 2026-12-15 | ① 注册不再触发授权签发：签发改由设备上线的免费套餐评估与试用受理驱动（套餐查询与试用申请见新草案 `license.planService`）；`credentialPending` 说明同步为「当前凭证尚未获确认或仍有变化待签」；② errors 声明目标改为 `[SUCCESS, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID, BUSY]`（新增上行限频 `BUSY` 0x0005，移除 0x7004；不加 `INVALID_ARGUMENT`，params 全字段忽略语义不变）；③ `LICENSE_DEVICE_DISABLED`（0x7004）废弃保留：编号、名称与 `retryable: true` 不变，状态改 deprecated 并注明历史含义，新行为不再发送，接收端仍可识别历史码；④ 解除 0x7005「码位保留」处置：该码位由 `license.planService` 提案启用为 `LICENSE_DEVICE_NOT_BOUND`（候选待采纳）。 | 2026-12-15 用户确认的套餐自助设计（设计 §§3–8）。 | 本修订随 `license.planService` 提案采纳落地：registry YAML 与 generated 产物由 Stage 30/50 在采纳后更新，本草案先行记录已确认语义。方法与 capability ID、bitOffset、fieldId、name、status/since 全部保持；`LICENSE_DEVICE_DISABLED` 编号与 `retryable: true` 保持、仅状态改 deprecated。 |
 
 ## 附录 C. Registry 草案输入（已采纳定稿）
 
 已采纳（2026-11-18）——以下为实际分配值，与 `contract/registry/domains/license/domain.yaml` 一致。
 
-> 2026-12-15 修订（套餐自助）已采纳——本节已同步为当前分配值（`license.registerIdentity` errors `[SUCCESS, BUSY, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID]`、`LICENSE_DEVICE_DISABLED`（0x7004）状态 deprecated；新 feature 条目见 `license.planSelfService` 附录 C）。
+> 2026-12-15 修订（套餐自助）已采纳——本节已同步为当前分配值（`license.registerIdentity` errors `[SUCCESS, BUSY, INTERNAL_ERROR, LICENSE_IDENTITY_INVALID]`、`LICENSE_DEVICE_DISABLED`（0x7004）状态 deprecated；新 feature 条目见 `license.planService` 附录 C）。
 
 ```yaml
 # contract/registry/domains/license/domain.yaml（节选——本 feature 部分，实际分配值）

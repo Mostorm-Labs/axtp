@@ -1,4 +1,4 @@
 id: license
-title: AXTP Device Licensing and Plan Self-Service Conformance
+title: AXTP Device Licensing and Plan Service Conformance
 since: spec/v0.25.0
-description: Device licensing over the cloud-reverse JSON channel, covering plan query, trial application, identity registration, credential delivery and receipts, reconciliation, and pre-delivery version probes. Cases are declarative; this repository provides no reference oracle for them.
+description: Device licensing over the cloud-reverse JSON channel, covering plan display, trial status, trial application, expiry reminders, identity registration, credential delivery and receipts, reconciliation, and pre-delivery version probes. Cases are declarative; this repository provides no reference oracle for them.

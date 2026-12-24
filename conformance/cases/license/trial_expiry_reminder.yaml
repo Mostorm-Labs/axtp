@@ -1,0 +1,260 @@
+id: license.trial_expiry_reminder
+title: Only the latest successful trial controls user-initiated reminders
+since: spec/v0.29.0
+level: license
+profiles: [license]
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  method: license.requestTrialExpiryReminder
+  business_precondition: Explicit user action, bound device and valid administrator mailbox unless overridden. No automatic requests.
+
+scenarios:
+  - name: early
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The first trial started and expires in 30 days. The second click occurs 86399 seconds later.
+    steps:
+      - id: call_301
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 301, method: license.requestTrialExpiryReminder}
+      - id: reply_301
+        responseTo: call_301
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 301
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ACCEPTED"
+      - id: call_302
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 302, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_302
+        responseTo: call_302
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 302
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ALREADY_REQUESTED"
+
+    assertions:
+      - Exactly one task is committed. A duplicate does not extend the rolling 24 hour window and acceptance does not guarantee delivery
+
+  - name: expired
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The second trial has expired without revocation. A previous reminder was accepted exactly 86400 seconds ago.
+    steps:
+      - id: call_303
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 303, method: license.getTrialStatus, params: {}}
+      - id: reply_303
+        responseTo: call_303
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 303
+              status: {ok: true, code: 0}
+              result:
+                maxClaims: 2
+                claimedCount: 2
+                remainingClaims: 0
+                status: "EXHAUSTED"
+                latestTrialStatus: "EXPIRED"
+                trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+                activeTrial: null
+                evaluatedAt: "2026-12-24T08:00:00Z"
+      - id: call_304
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 304, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_304
+        responseTo: call_304
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 304
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ACCEPTED"
+
+    assertions:
+      - Even exhausted devices can request a reminder for the latest expired trial
+
+  - name: revoked
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The second trial was revoked after expiry. The earlier expired trial was never revoked.
+    steps:
+      - id: call_305
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 305, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_305
+        responseTo: call_305
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 305
+              status: {ok: false, code: 28680}
+
+    assertions:
+      - Reject without result or task, never falling back to the first grant
+
+  - name: never
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: No trial was ever claimed but an administrator issued the target
+    steps:
+      - id: call_306
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 306, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_306
+        responseTo: call_306
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 306
+              status: {ok: false, code: 28680}
+
+    assertions:
+      - Manual grants cannot trigger trial reminders
+
+  - name: unbound
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The first trial is active without a workspace
+    steps:
+      - id: call_307
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 307, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_307
+        responseTo: call_307
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 307
+              status: {ok: false, code: 28677}
+
+    assertions:
+      - No task is queued and no result is present
+
+  - name: no_recipient
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: The latest trial is active but no active administrator has a usable address
+    steps:
+      - id: call_308
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 308, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_308
+        responseTo: call_308
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 308
+              status: {ok: false, code: 28681}
+
+    assertions:
+      - No task is queued and no result is present
+
+  - name: superseded
+    given:
+      client_axtp_version: "1.0.0"
+      business_precondition: A pending task for the expired first trial was queued less than 24 hours ago. A second grant has since started in the same workspace.
+    steps:
+      - id: call_309
+        direction: server_to_client
+        jsonrpc:
+          sid: "12345678"
+          op: REQUEST
+          m: {src: ep-device-001, dst: ep-cloud-license-001}
+          d: {id: 309, method: license.requestTrialExpiryReminder, params: {}}
+      - id: reply_309
+        responseTo: call_309
+        direction: client_to_server
+        expect:
+          jsonrpc:
+            sid: "12345678"
+            op: REQUEST_RESPONSE
+            m: {src: ep-cloud-license-001, dst: ep-device-001}
+            d:
+              id: 309
+              status: {ok: true, code: 0}
+              result:
+                outcome: "ACCEPTED"
+
+    assertions:
+      - The sender rechecks the original grant, workspace, latest trial and recipient rights. The old task stops without replacing its expiry
+      - The new grant has an independent deduplication window and receives exactly one new task

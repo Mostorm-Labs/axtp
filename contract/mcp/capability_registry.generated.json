@@ -508,14 +508,14 @@
     },
     {
       "id": 6404,
-      "name": "license.planSelfService",
+      "name": "license.planService",
       "domain": "license",
       "status": "draft",
-      "description": "Device supports querying its effective plan and applying for a trial over AXTP without user login. User-initiated trial expiry reminders are optional.",
+      "description": "Device supports plan display and trial application without user login. Trial status queries and user-initiated expiry reminders are independent optional capabilities.",
       "since": "1.0.0",
       "deprecated": false,
       "type": "object",
-      "schema": "LicensePlanSelfServiceCapabilities",
+      "schema": "LicensePlanServiceCapabilities",
       "idHex": "0x1904"
     }
   ]

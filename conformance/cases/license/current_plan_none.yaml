@@ -1,6 +1,6 @@
 id: license.current_plan_none
-title: getCurrentPlan returns NONE with all four nullable fields explicitly null
-since: spec/v0.25.0
+title: getCurrentPlan returns exactly five fields for no grant
+since: spec/v0.29.0
 level: license
 profiles:
   - license
@@ -14,49 +14,35 @@ given:
   trusted_device_binding: session sid is bound to trusted device dev-001
   system_under_test: cloud
   method: license.getCurrentPlan
-  business_precondition: dev-001 has no effective plan and no trial history (trialClaimed false), so evaluation falls through to NONE
+  business_precondition: No active grant even though a previous trial expired
 
 steps:
-  - id: plan_request
+  - id: call_101
     direction: server_to_client
     jsonrpc:
       sid: "12345678"
       op: REQUEST
-      m:
-        src: ep-device-001
-        dst: ep-cloud-license-001
-      d:
-        id: 103
-        method: license.getCurrentPlan
-        params: {}
-
-  - id: plan_response
-    responseTo: plan_request
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 101, method: license.getCurrentPlan, params: {}}
+  - id: reply_101
+    responseTo: call_101
     direction: client_to_server
     expect:
       jsonrpc:
         sid: "12345678"
         op: REQUEST_RESPONSE
-        m:
-          src: ep-cloud-license-001
-          dst: ep-device-001
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
         d:
-          id: 103
-          status:
-            ok: true
-            code: 0
+          id: 101
+          status: {ok: true, code: 0}
           result:
-            planKind: NONE
             planCode: null
             planName: null
             effectiveAt: null
             expiresAt: null
-            trialClaimed: false
-            evaluatedAt: "2026-03-15T08:00:00Z"
+            evaluatedAt: "2026-12-24T08:00:00Z"
 
 assertions:
-  - plan_request.m.dst == ep-cloud-license-001 and plan_response.d.id == plan_request.d.id
-  - plan_response.d.status.ok is true and plan_response.d.status.code == 0
-  - plan_response.d.result.planKind == NONE and plan_response.d.result.trialClaimed == false
-  - planCode, planName, effectiveAt and expiresAt are all present and explicitly null in the JSON result; omitting the fields is not conformant
-  - plan_response.d.result.evaluatedAt is a non-null RFC 3339 UTC whole-second timestamp and no entitlement list is returned
+  - Routing is explicitly device to cloud and the reply echoes the request ID
+  - The flat result contains exactly the five expected fields with explicit nulls as shown, no trial metadata or entitlements
+  - All four plan fields must be null, never empty or omitted

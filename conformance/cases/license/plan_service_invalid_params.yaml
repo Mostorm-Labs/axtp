@@ -1,0 +1,237 @@
+id: license.plan_service_invalid_params
+title: Reject explicit null, arrays and extra fields before filtering on all four methods
+since: spec/v0.29.0
+level: license
+profiles: [license]
+
+given:
+  transport: AXTP-WS-CLOUD-REVERSE JSON channel
+  session_state: APP_READY
+  logical_roles:
+    device: logical_server at ep-device-001
+    cloud: logical_client at ep-cloud-license-001
+  trusted_device_binding: session sid is bound to trusted device dev-001
+  system_under_test: cloud
+  business_precondition: All four methods are available and the session is authenticated. Send raw requests before any parameter normalization.
+
+steps:
+  - id: call_401
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 401, method: license.applyTrial, params: null}
+  - id: reply_401
+    responseTo: call_401
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 401
+          status: {ok: false, code: 10}
+  - id: call_402
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 402, method: license.applyTrial, params: []}
+  - id: reply_402
+    responseTo: call_402
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 402
+          status: {ok: false, code: 10}
+  - id: call_403
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 403, method: license.applyTrial, params: {deviceId: dev-001}}
+  - id: reply_403
+    responseTo: call_403
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 403
+          status: {ok: false, code: 10}
+  - id: call_404
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 404, method: license.getCurrentPlan, params: null}
+  - id: reply_404
+    responseTo: call_404
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 404
+          status: {ok: false, code: 10}
+  - id: call_405
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 405, method: license.getCurrentPlan, params: []}
+  - id: reply_405
+    responseTo: call_405
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 405
+          status: {ok: false, code: 10}
+  - id: call_406
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 406, method: license.getCurrentPlan, params: {deviceId: dev-001}}
+  - id: reply_406
+    responseTo: call_406
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 406
+          status: {ok: false, code: 10}
+  - id: call_407
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 407, method: license.requestTrialExpiryReminder, params: null}
+  - id: reply_407
+    responseTo: call_407
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 407
+          status: {ok: false, code: 10}
+  - id: call_408
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 408, method: license.requestTrialExpiryReminder, params: []}
+  - id: reply_408
+    responseTo: call_408
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 408
+          status: {ok: false, code: 10}
+  - id: call_409
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 409, method: license.requestTrialExpiryReminder, params: {deviceId: dev-001}}
+  - id: reply_409
+    responseTo: call_409
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 409
+          status: {ok: false, code: 10}
+  - id: call_410
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 410, method: license.getTrialStatus, params: null}
+  - id: reply_410
+    responseTo: call_410
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 410
+          status: {ok: false, code: 10}
+  - id: call_411
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 411, method: license.getTrialStatus, params: []}
+  - id: reply_411
+    responseTo: call_411
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 411
+          status: {ok: false, code: 10}
+  - id: call_412
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 412, method: license.getTrialStatus, params: {deviceId: dev-001}}
+  - id: reply_412
+    responseTo: call_412
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 412
+          status: {ok: false, code: 10}
+
+assertions:
+  - All twelve responses are INVALID_ARGUMENT without result. The session remains usable
+  - No identity override, trial write, credential issuance or reminder task occurs

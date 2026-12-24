@@ -1,9 +1,8 @@
 id: license.apply_trial_not_bound
-title: applyTrial without a workspace binding is fixed-rejected with LICENSE_DEVICE_NOT_BOUND
-since: spec/v0.25.0
+title: Only the second new claim needs workspace binding
+since: spec/v0.29.0
 level: license
-profiles:
-  - license
+profiles: [license]
 
 given:
   transport: AXTP-WS-CLOUD-REVERSE JSON channel
@@ -11,43 +10,58 @@ given:
   logical_roles:
     device: logical_server at ep-device-001
     cloud: logical_client at ep-cloud-license-001
-  trusted_device_binding: session sid is bound to trusted device dev-001, but dev-001 is not bound to any workspace
+  trusted_device_binding: session sid is bound to trusted device dev-001
   system_under_test: cloud
   method: license.applyTrial
-  business_precondition: the trusted device binding exists yet the device subject has no workspace binding, so trial eligibility is never evaluated
+  business_precondition: The unbound device has one expired trial and an available target
 
 steps:
-  - id: apply_request
+  - id: call_107
     direction: server_to_client
     jsonrpc:
       sid: "12345678"
       op: REQUEST
-      m:
-        src: ep-device-001
-        dst: ep-cloud-license-001
-      d:
-        id: 107
-        method: license.applyTrial
-        params: {}
-
-  - id: apply_response
-    responseTo: apply_request
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 107, method: license.getTrialStatus, params: {}}
+  - id: reply_107
+    responseTo: call_107
     direction: client_to_server
     expect:
       jsonrpc:
         sid: "12345678"
         op: REQUEST_RESPONSE
-        m:
-          src: ep-cloud-license-001
-          dst: ep-device-001
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
         d:
           id: 107
-          status:
-            ok: false
-            code: 28677 # LICENSE_DEVICE_NOT_BOUND 0x7005
+          status: {ok: true, code: 0}
+          result:
+            maxClaims: 2
+            claimedCount: 1
+            remainingClaims: 1
+            status: "WORKSPACE_REQUIRED"
+            latestTrialStatus: "EXPIRED"
+            trialPlan: {"planCode":"professional","planName":"专业版","duration":{"unit":"DAY","value":30}}
+            activeTrial: null
+            evaluatedAt: "2026-12-24T08:00:00Z"
+  - id: call_108
+    direction: server_to_client
+    jsonrpc:
+      sid: "12345678"
+      op: REQUEST
+      m: {src: ep-device-001, dst: ep-cloud-license-001}
+      d: {id: 108, method: license.applyTrial, params: {}}
+  - id: reply_108
+    responseTo: call_108
+    direction: client_to_server
+    expect:
+      jsonrpc:
+        sid: "12345678"
+        op: REQUEST_RESPONSE
+        m: {src: ep-cloud-license-001, dst: ep-device-001}
+        d:
+          id: 108
+          status: {ok: false, code: 28677}
 
 assertions:
-  - apply_request.m.dst == ep-cloud-license-001 and apply_response.d.id == apply_request.d.id
-  - apply_response.d.status.ok is false and apply_response.d.status.code == 28677 (0x7005 LICENSE_DEVICE_NOT_BOUND)
-  - apply_response.d carries no result field; diagnostic text is not part of the failure wire contract
-  - the fixed business rejection creates no trial record and consumes no lifetime trial eligibility; binding a workspace later allows a fresh application
+  - One claim remains but WORKSPACE_REQUIRED prevents a new grant
+  - LICENSE_DEVICE_NOT_BOUND (0x7005) carries no result and consumes no claim

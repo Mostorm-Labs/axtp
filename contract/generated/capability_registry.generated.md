@@ -45,4 +45,4 @@
 | `0x1901` | `license.registration` | license | draft | object | LicenseRegistrationCapabilities |
 | `0x1902` | `license.credentialDelivery` | license | draft | object | LicenseCredentialDeliveryCapabilities |
 | `0x1903` | `license.reconciliation` | license | draft | object | LicenseReconciliationCapabilities |
-| `0x1904` | `license.planSelfService` | license | draft | object | LicensePlanSelfServiceCapabilities |
+| `0x1904` | `license.planService` | license | draft | object | LicensePlanServiceCapabilities |
